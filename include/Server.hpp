@@ -113,7 +113,7 @@ class Server
 		void	shutdown();
 		void	removePollFd(int fd);
 		void	closeClient(int clientFd);
-		void	cleanupCgi(int clientFd);
+		void	removeClosedPollfds();
 
 		//6. Server Signals
 		static void	handleStopSignal(int signal);

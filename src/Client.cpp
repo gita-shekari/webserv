@@ -160,6 +160,7 @@ void	Client::matchLocation(const std::vector<LocationConfig>& locations)
 void Client::prepareResponseForSending()
 {
 	// CGI currently serves one request per connection, including timeout/error responses.
+	// TODO: why?
 	if (_cgiPipesRegistered)
 		_response.headers["Connection"] = "close";
 	_writeBuffer = _builder.serialize(_response);

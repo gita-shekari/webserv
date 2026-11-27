@@ -57,9 +57,10 @@ $(UNIT_REQUEST_PARSER_BIN): \
 		$(TEST_DIR)/TestRunner.hpp \
 		src/RequestParser.cpp \
 		src/UriUtils.cpp \
-		src/Http.cpp
+		src/Http.cpp \
+		src/Utils.cpp
 	mkdir -p $(TEST_BIN_DIR)
-	$(CXX) $(INCLUDE) $(CXXFLAGS) $(TEST_DIR)/test_request_parser.cpp src/RequestParser.cpp src/UriUtils.cpp src/Http.cpp -o $@
+	$(CXX) $(INCLUDE) $(CXXFLAGS) $(TEST_DIR)/test_request_parser.cpp src/RequestParser.cpp src/UriUtils.cpp src/Http.cpp src/Utils.cpp -o $@
 
 $(COMPO_ROUTING_BIN): \
 		$(TEST_DIR)/test_component_routing/test_routing.cpp \
@@ -70,9 +71,12 @@ $(COMPO_ROUTING_BIN): \
 		src/RoutingUtils.cpp \
 		src/ResponseBuilder.cpp \
 		src/Logger.cpp \
-		src/UriUtils.cpp 
+		src/UriUtils.cpp \
+		src/Utils.cpp \
+		src/CGI.cpp \
+		src/Http.cpp
 	mkdir -p $(TEST_BIN_DIR)
-	$(CXX) $(INCLUDE) $(CXXFLAGS) $(TEST_DIR)/test_component_routing/test_routing.cpp src/ClientRouting.cpp src/Client.cpp src/RequestParser.cpp src/RoutingUtils.cpp src/ResponseBuilder.cpp src/Logger.cpp src/UriUtils.cpp -o $@
+	$(CXX) $(INCLUDE) $(CXXFLAGS) $(TEST_DIR)/test_component_routing/test_routing.cpp src/ClientRouting.cpp src/Client.cpp src/RequestParser.cpp src/RoutingUtils.cpp src/ResponseBuilder.cpp src/Logger.cpp src/UriUtils.cpp src/Utils.cpp src/CGI.cpp src/Http.cpp -o $@
 
 $(COMPONENT_BODY_LIMITS_BIN): $(TEST_DIR)/test_body_limits.cpp \
 		$(TEST_DIR)/TestRunner.hpp \

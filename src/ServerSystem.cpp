@@ -110,13 +110,10 @@ void	Server::runningLoop(void)
 				}				
 			}
 		}
-		//TODO:: checkCgiProcesses();
+		checkCgiProcesses();
 		checkTimeouts();
 		removeMarkedClients();
-		// Dispatch is finished, so removing retired pipe slots can no longer skip an event.
-		//TODO:: gita add this - maybe combine with cleanup
-		_pollfds.erase(std::remove_if(_pollfds.begin(), _pollfds.end(),
-			[](const pollfd& pfd) { return pfd.fd == -1; }), _pollfds.end());
+		removeClosedPollfds(); // pollfd.fd == -1, because at clean up checkCgiProcess any failed or finshed cig pipes are being marked as -1 in pollfds batch. 
 	}
 	_isRunning = false;
 }

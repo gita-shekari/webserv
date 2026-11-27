@@ -5,6 +5,7 @@
 
 
 // Closing a pipe marks its slot unused. Erasing slots now would skip events in this poll batch.
+//TODO: Should not remove from _pollfds here because it will mess up the index. 
 void Server::removeCgiPipe(int fd)
 {
 	if (fd == -1)
@@ -42,11 +43,12 @@ void Server::prepareClientResponse(Client& client)
 	if (client.getState() == RESPONSE_READY)
 		client.prepareResponseForSending();
 	// Pipe events, unlike client events, must explicitly enable the client's writable event.
+	// TODO: client fd should still listen on POLLIN? 
 	for (size_t i = 0; i < _pollfds.size(); ++i)
 	{
 		if (_pollfds[i].fd == client.getFd())
 		{
-			_pollfds[i].events = POLLOUT;
+			_pollfds[i].events |= POLLOUT;
 			break;
 		}
 	}
@@ -108,9 +110,15 @@ void Server::failCGI(Client& client, HttpStatus status)
 void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
 {
 	Client& client = getBelongedClient(pfd.fd);
-	if (!client.getIsMarkedForClose() || client.getState() != CGI_RUNNING)
+	if (client.getIsMarkedForClose() || client.getState() != CGI_RUNNING)
 		return;
 	CGI& cgi = client.getCGI();
+	// server side pipefd is closed. but still in pollfds. 
+	// log and cleanCGI, remove from pollfds.
+	/**
+	 * cgistdout -> piperead cannot read from cgi anymore. fd is closed.
+	 * cgistdin -> pipewrite cannot write to cgi anymore. fd is closed.
+	 */ 
 	if (revents & POLLNVAL)
 		return failCGI(client, BAD_GATEWAY);
 	if (pfd.fd == cgi.getInputFd())
@@ -206,7 +214,7 @@ void Server::checkCgiProcesses()
 	for (std::map<int, Client>::iterator it = _clients.begin(); it != _clients.end(); ++it)
 	{
 		Client& client = it->second;
-		if (!client.getIsMarkedForClose() || client.getState() != CGI_RUNNING)
+		if (client.getIsMarkedForClose() || client.getState() != CGI_RUNNING)
 			continue;
 		CGI& cgi = client.getCGI();
 		if (cgi.getExitStatus() == -1)

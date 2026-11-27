@@ -31,6 +31,7 @@ class CGI
 		void	appendOutput(const char* data, size_t size);
 		void	clearOutput();
 		void	reset();
+		void	resetSinal();
 		bool	startChild(const Request& request, const LocationConfig& lc, const std::string& scriptPath, int inputPipe[2], int outputPipe[2]);
 		bool	start(const Request& request, const LocationConfig& lc, const std::string& scriptPath);
 

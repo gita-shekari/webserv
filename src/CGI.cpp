@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <limits.h>
+#include <csignal>
 
 
 CGI::CGI()
@@ -93,6 +94,15 @@ void CGI::reset()
 	_bodyOffset = 0;
 	_output.clear();
 }
+
+void	CGI::resetSinal()
+{
+	if (std::signal(SIGPIPE, SIG_DFL) == SIG_ERR
+		|| std::signal(SIGINT, SIG_DFL) == SIG_ERR
+		|| std::signal(SIGTERM, SIG_DFL) == SIG_ERR)
+	_exit(126);
+}
+
 bool CGI::startChild(const Request& request, const LocationConfig& lc, const std::string& scriptPath, int inputPipe[2], int outputPipe[2])
 {
 	// Resolve both paths before changing to the script's directory.
@@ -238,6 +248,7 @@ bool CGI::start(const Request& request, const LocationConfig& lc, const std::str
 
 	if (_pid == 0)
 	{
+		resetSinal();
 		startChild(request, lc, scriptPath, inputPipe, outputPipe);
 		_exit(127);
 	}
