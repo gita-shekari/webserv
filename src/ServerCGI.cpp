@@ -5,7 +5,6 @@
 
 
 // Closing a pipe marks its slot unused. Erasing slots now would skip events in this poll batch.
-//TODO: Should not remove from _pollfds here because it will mess up the index. 
 void Server::removeCgiPipe(int fd)
 {
 	if (fd == -1)
@@ -60,52 +59,6 @@ void Server::failCGI(Client& client, HttpStatus status)
 	client.handleErrorResponse(_config[client.getServerIndex()], status);
 	prepareClientResponse(client);
 }
-
-//void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
-//{
-//	if (revents & POLLNVAL)
-//	{
-//		// server side pipefd is closed. but still in pollfds. 
-//		// log and cleanCGI, remove from pollfds.
-//		/**
-//		 * cgistdout -> piperead cannot read from cgi anymore. fd is closed.
-//		 * cgistdin -> pipewrite cannot write to cgi anymore. fd is closed.
-//		 */ 
-//		return ;
-//	}
-//	if (revents & POLLERR)
-//	{
-//		// if CGI stdin closed, write end report POLLERR
-//		// log, stop writing -> remove from pollfds and close write-end -> continue receiving cgistdout and cgi result.
-//		/**
-//		 * cgistdout -> piperead errors, check the result of read()
-//		 * cgistdin -> is closed pipewrite cannot write into it anymore.  
-//		 */
-//	}
-//	if (revents & POLLHUP)
-//	{
-//		/** if CGI stdout closed, read end report POLLHUP, need to keep reading until read() = 0, EOF
-//		 * cgtstdin -> we closed write to cgi. 
-//		 * 
-//		*/
-// 	}
-//	if (revents & (POLLIN | POLLHUP))
-//	{
-//		// read() from pipe. 
-//		/**
-//		 * read() > 0: save output and wait to read more
-//		 * read() == 0: EOF, remove from pollfds and close readend.
-//		 * read() < 0: EAGAIN / EINTR, continue, for next round. other deadful error: CGI failure and cleanup. 
-// 		 */
-//	}
-
-//	Client& client = getBelongedClient(pfd.fd);
-//	//client.checkPIDprocess();
-//	// TODO:: check whether the pipe is finished.
-//	// this function will change client state to RESPONSE_READY or keep it as CGI_RUNNING.
-//	// in routing, handleCGI() will change client status to CGI_RUNNING or error happened before setting up process, it will give handleErrorResponse(), which switch the state to RESPONSE_READY.
-
-//}
 
 void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
 {

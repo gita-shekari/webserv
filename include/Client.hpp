@@ -63,7 +63,7 @@ class Client
 		bool				getCgiPipesRegistered() const;
 		//TODO: which one to keep?
 		CGI&				getCGI();
-		const CGI&			getCGI() const;
+		//const CGI&			getCGI() const;
 
 		// Avoid copying a large POST body on each writable pipe event.
 		const std::string& getRequestBody() const;

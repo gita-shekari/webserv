@@ -66,10 +66,10 @@ CGI& Client::getCGI()
 	return _cgi;
 }
 
-const CGI& Client::getCGI() const
-{
-	return _cgi;
-}
+//const CGI& Client::getCGI() const
+//{
+//	return _cgi;
+//}
 void Client::setState(ClientState st)
 {
 	_state = st;
@@ -133,7 +133,7 @@ ParseStatus	Client::parseReadBuffer(void)
 void	Client::matchLocation(const std::vector<LocationConfig>& locations)
 {
 	size_t	longestMatch = 0;
-	//TODO: make sure to check if there is no matching location
+	
 	for (size_t i = 0; i < locations.size(); ++i)
 	{
 		const std::string& locationPath = locations[i].path;
@@ -146,7 +146,7 @@ void	Client::matchLocation(const std::vector<LocationConfig>& locations)
 			continue;
 
 		bool validBoundary = (length == _request.path.size())
-							|| (locationPath == "/")
+							|| (locationPath[length - 1] == '/')
 							|| (_request.path[length] == '/');
 		if (!validBoundary)
 			continue;

@@ -14,31 +14,6 @@ Server::~Server()
 	shutdown();
 	Logger::info("server stopped");
 }
-// TODO:: below was in Gita's code: Need server shutdown function.
-//Server::~Server(void)
-//{
-//	for (std::map<int, size_t>::iterator it = _listeners.begin();
-//		it != _listeners.end(); 
-//		++it)
-//		close(it->first);
-
-//	for (std::map<int, Client>::iterator it = _clients.begin();
-//		it != _clients.end();
-//		++it)
-//	{
-//		// Shutdown owns every remaining CGI pipe and child, just like client disconnect cleanup.
-//		cleanupCGI(it->second);
-//		close(it->first);
-//	}
-//	for (size_t i = 0; i < _cgiToReap.size(); ++i)
-//	{
-//		// At shutdown there is no event loop left; the killed children must be reaped here.
-//		while (waitpid(_cgiToReap[i], NULL, 0) == -1 && errno == EINTR)
-//		{}
-//	}
-//	// not only close socket, also need to check pullfd and clients in case of throw exception destructor.
-//	Logger::info("server stopped");
-//}
 
 int	Server::start()
 {
@@ -79,7 +54,7 @@ void	Server::runningLoop(void)
 		}
 
 		eagainCount = 0;
-		// TODO: Delete at clean up code at the end: this if res > 0 is not necessory
+		// TODO: Delete at clean up code at the end: this (if res > 0) is not necessory
 		if (res > 0)
 		{
 			for (size_t i = 0; i < polledFdCount && !stopRequested(); i++)

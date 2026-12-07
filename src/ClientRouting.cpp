@@ -439,6 +439,9 @@ void Client::routing(const ServerConfig& serverConfig)
 	if (_request.httpStatus != REQ_OK)
 		return handleErrorResponse(serverConfig, _request.httpStatus);
 
+	if (_locationIndex == static_cast<size_t>(-1))
+		return handleErrorResponse(serverConfig, PAGE_NOT_FOUND);
+
 	const LocationConfig lc = serverConfig.locations[_locationIndex];
 	if (lc.has_redirect)
 		return handleRedirect(lc.redirect_code, lc.redirect_target);
