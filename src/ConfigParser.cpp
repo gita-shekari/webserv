@@ -1,5 +1,5 @@
 #include "ConfigParser.hpp"
-
+#include <set>
 
 ConfigParser::ConfigParser() : _current(0)
 {
@@ -21,11 +21,6 @@ void ConfigParser::tokenize(std::ifstream& file)
 		{
 			// comments
 			if (line[i] == '#')
-				break;
-
-			if (line[i] == '/' &&
-				i + 1 < line.size() &&
-				line[i + 1] == '/')
 				break;
 
 			if (std::isspace(static_cast<unsigned char>(line[i])))
@@ -61,6 +56,22 @@ void ConfigParser::tokenize(std::ifstream& file)
 /*                                VALIDATION                                  */
 /* ************************************************************************** */
 
+void	validateAddrPort(const std::vector<ServerConfig>& configs)
+{
+	for (size_t i = 0; i < configs.size(); ++i)
+	{
+		for (size_t j = i + 1; j < configs.size(); ++j)
+		{
+			if (configs[i].host == configs[j].host
+				&& configs[i].port == configs[j].port)
+					throw std::runtime_error("address conflicts");
+			if ((configs[i].port == configs[j].port) 
+				&& (configs[i].host == "0.0.0.0" || configs[j].host == "0.0.0.0"))
+					throw std::runtime_error("address conflicts");
+		}
+	}
+}
+
 bool ConfigParser::isValidPort(const std::string& token)
 {
 	if (token.empty())
@@ -90,6 +101,9 @@ bool ConfigParser::isValidHost(const std::string& token)
 	for (size_t section = 0; section < 4; section++)
 	{
 		if (i >= token.size())
+			return false;
+		
+		if (token[i] == '0' && i + 1 < token.size() && token[i+1] != '.')
 			return false;
 
 		int value = 0;
@@ -150,18 +164,20 @@ size_t ConfigParser::extract_size(const std::string& token)
 	if (number.empty())
 		throw std::runtime_error("Invalid client_max_body_size");
 
+	size_t value = 0;
+	const size_t limit = std::numeric_limits<size_t>::max() / multiplier;
 	for (size_t i = 0; i < number.size(); i++)
 	{
-		if (!std::isdigit(static_cast<unsigned char>(number[i])))
+		if (number[i] < '0' || number[i] > '9')
 			throw std::runtime_error("Invalid client_max_body_size");
+		size_t digit = number[i] - '0';
+		if (value > limit / 10
+			|| (value == limit / 10 && digit > limit %10))
+			throw std::runtime_error("client_max_body_size too large");
+		value = value * 10 + digit;
 	}
 
-	unsigned long long value = std::strtoull(number.c_str(), NULL, 10);
-
-	if (value > std::numeric_limits<size_t>::max() / multiplier)
-		throw std::runtime_error("client_max_body_size too large");
-
-	return static_cast<size_t>(value * multiplier);
+	return value * multiplier;
 }
 
 bool ConfigParser::isValidMethod(const std::string& method)
@@ -235,7 +251,8 @@ void ConfigParser::parseRoot(std::string& root)
 
 	if (_current >= _tokens.size() ||
 		_tokens[_current] == ";" ||
-		_tokens[_current] == "}")
+		_tokens[_current] == "}" ||
+		_tokens[_current] == "{")
 		throw std::runtime_error("Missing root path");
 
 	root = _tokens[_current];
@@ -277,7 +294,8 @@ void ConfigParser::parseErrorPage(ServerConfig& sc)
 			throw std::runtime_error(
 				"Invalid error status code: " + codeToken);
 	}
-
+	if (codeToken.size() != 3)
+		throw std::runtime_error("Invalid error status code: " + codeToken);
 	int code = std::atoi(codeToken.c_str());
 
 	if (code < 400 || code > 599)
@@ -288,7 +306,8 @@ void ConfigParser::parseErrorPage(ServerConfig& sc)
 
 	if (_current >= _tokens.size() ||
 		_tokens[_current] == ";" ||
-		_tokens[_current] == "}")
+		_tokens[_current] == "}" ||
+		_tokens[_current] == "{")
 		throw std::runtime_error("Missing error page path");
 
 	std::string path = _tokens[_current];
@@ -296,7 +315,10 @@ void ConfigParser::parseErrorPage(ServerConfig& sc)
 	_current++;
 
 	expect(";");
-
+	
+	if (sc.error_pages.find(code) != sc.error_pages.end())
+		throw std::runtime_error( "Duplicate error_page status: " + codeToken);
+	
 	sc.error_pages[code] = path;
 }
 
@@ -326,7 +348,8 @@ void ConfigParser::parseIndex(LocationConfig& lc)
 
 	if (_current >= _tokens.size() ||
 		_tokens[_current] == ";" ||
-		_tokens[_current] == "}")
+		_tokens[_current] == "}" ||
+		_tokens[_current] == "{")
 		throw std::runtime_error("Missing index file");
 
 	lc.index = _tokens[_current];
@@ -401,7 +424,8 @@ void ConfigParser::parseUploadStore(LocationConfig& lc)
 
 	if (_current >= _tokens.size() ||
 		_tokens[_current] == ";" ||
-		_tokens[_current] == "}")
+		_tokens[_current] == "}" ||
+		_tokens[_current] == "{")
 		throw std::runtime_error(
 			"Missing upload_store path");
 
@@ -434,7 +458,8 @@ void ConfigParser::parseRedirect(LocationConfig& lc)
 
 	if (_current >= _tokens.size() ||
 		_tokens[_current] == ";" ||
-		_tokens[_current] == "}")
+		_tokens[_current] == "}" || 
+		_tokens[_current] == "{")
 		throw std::runtime_error(
 			"Missing redirect target");
 
@@ -453,7 +478,8 @@ void ConfigParser::parseCgiExtension(LocationConfig& lc)
 
 	if (_current >= _tokens.size() ||
 		_tokens[_current] == ";" ||
-		_tokens[_current] == "}")
+		_tokens[_current] == "}" || 
+		_tokens[_current] == "{")
 		throw std::runtime_error(
 			"Missing CGI extension");
 
@@ -470,7 +496,8 @@ void ConfigParser::parseCgiPath(LocationConfig& lc)
 
 	if (_current >= _tokens.size() ||
 		_tokens[_current] == ";" ||
-		_tokens[_current] == "}")
+		_tokens[_current] == "}" ||
+		_tokens[_current] == "{")
 		throw std::runtime_error(
 			"Missing CGI path");
 
@@ -526,10 +553,13 @@ LocationConfig ConfigParser::parseLocation()
 	lc.path = _tokens[_current++];
 
 	expect("{");
-
+	std::set<std::string> seen;
 	while (_current < _tokens.size() &&
 		   _tokens[_current] != "}")
 	{
+		if (_tokens[_current] != "methods" && !seen.insert(_tokens[_current]).second)
+			throw std::runtime_error("Duplicate location directive: " + _tokens[_current]);
+
 		if (_tokens[_current] == "methods")
 			parseMethods(lc);
 
@@ -617,9 +647,18 @@ ServerConfig ConfigParser::parseServer()
 	expect("server");
 	expect("{");
 
+	std::set<std::string> seen;
+
 	while (_current < _tokens.size() &&
 		   _tokens[_current] != "}")
 	{
+		const std::string& directive = _tokens[_current];
+		if (directive != "location" && directive != "error_page")
+		{
+			if (!seen.insert(directive).second)
+				throw std::runtime_error("Duplicate server directive: " + directive);
+		}
+
 		if (_tokens[_current] == "host")
 			parseHost(sc);
 
@@ -679,5 +718,6 @@ std::vector<ServerConfig> ConfigParser::parseConfig(const std::string& filename)
 		configs.push_back(parseServer());
 	}
 
+	validateAddrPort(configs);
 	return configs;
 }

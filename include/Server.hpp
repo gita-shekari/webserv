@@ -87,7 +87,6 @@ class Server
 		void	checkTimeouts(void);
 
 		//2. listening sockets
-		void	validateUniquePorts(void) const;
 		void	setListeningSockets(void);
 		int		createListeningSocket(const ServerConfig& config);
 		bool	isListeningFd(int fd) const;
