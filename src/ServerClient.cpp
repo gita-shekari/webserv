@@ -41,7 +41,7 @@ void	Server::acceptNewClient(int listenerFd)
 			return;
 		}
 
-		if (!setNonBlocking(clientFd))
+		if (!Utils::setNonBlocking(clientFd) || !Utils::setCloseExec(clientFd))
 		{
 			close(clientFd);
 			continue;

@@ -3,6 +3,7 @@
 #include <unistd.h>     // close(), alarm()
 #include <cerrno>       // errno, EAGAIN, EWOULDBLOCK
 #include <iostream>     // std::cout
+#include "Utils.hpp"
 
 int main()
 {
@@ -37,7 +38,7 @@ int main()
     int before = fcntl(pair[0], F_GETFL, 0);
 
 	// call our own setNonBlocking() to add O_NONBLOCK to pair[0], will return true if success
-    bool changed = server.setNonBlocking(pair[0]);
+    bool changed = Utils::setNonBlocking(pair[0]);
 
 	// read and record changed flags
     int after = fcntl(pair[0], F_GETFL, 0);
@@ -79,7 +80,7 @@ int main()
 	// disable the alarm
     alarm(0);
 	// Test error handling with an invalid file descriptor.
-    bool invalid = !server.setNonBlocking(-1);
+    bool invalid = !Utils::setNonBlocking(-1);
     close(pair[0]);
     close(pair[1]);
 

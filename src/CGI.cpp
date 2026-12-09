@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <csignal>
+#include "Utils.hpp"
 
 
 CGI::CGI()
@@ -223,10 +224,14 @@ bool CGI::start(const Request& request, const LocationConfig& lc, const std::str
 	}
 
 	// Only the parent's pipe ends are non-blocking; the script uses normal I/O.
-	if (fcntl(inputPipe[1], F_SETFL, O_NONBLOCK) == -1
-		|| fcntl(outputPipe[0], F_SETFL, O_NONBLOCK) == -1)
+	if (!Utils::setNonBlocking(inputPipe[1]) || 
+		!Utils::setNonBlocking(outputPipe[0]) ||
+		!Utils::setCloseExec(inputPipe[0]) ||
+		!Utils::setCloseExec(inputPipe[1] ||
+		!Utils::setCloseExec(outputPipe[0]) || 
+		!Utils::setCloseExec(outputPipe[1]))
+		)
 	{
-		Logger::systemError(Logger::ERROR, "CGI non-blocking setup failed", errno);
 		close(inputPipe[0]);
 		close(inputPipe[1]);
 		close(outputPipe[0]);

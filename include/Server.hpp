@@ -82,7 +82,6 @@ class Server
 		//1. server lifecycle / event loop
 		void	runningLoop();
 		void 	handlePollCallError(int& eagainCount);
-		bool	setNonBlocking(int fd);
 		void	addPollFds(int fd, short events);
 		void	checkTimeouts(void);
 

@@ -120,34 +120,6 @@ void	Server::handlePollCallError(int& eagainCount)
 	throw ServerException();
 }
 
-bool	Server::setNonBlocking(int fd)
-{
-	int flags = fcntl(fd, F_GETFL, 0);
-
-	if (flags == -1)
-	{
-		const int	saveErr = errno;
-		Logger::systemError(
-			Logger::FATAL,
-			"fcntl F_GETFL failed",
-			saveErr
-		);
-		return false;
-	}
-
-	if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1)
-	{
-		const int	saveErr = errno;
-		Logger::systemError(
-			Logger::FATAL,
-			"fcntl F_SETFL O_NONBLOCK failed",
-			saveErr
-		);
-		return false;
-	}
-	return true;
-}
-
 void	Server::addPollFds(int fd, short events)
 {
 	struct pollfd socket;
