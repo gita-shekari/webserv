@@ -533,6 +533,9 @@ void ConfigParser::validateLocation(const LocationConfig& lc)
 	if (lc.cgi_extension.empty() && !lc.cgi_path.empty())
 		throw std::runtime_error(
 			"cgi_path requires cgi_extension");
+	if (!lc.cgi_extension.empty() && lc.cgi_path[0] != '/')
+		throw std::runtime_error(
+			"cgi_path must be an absolute path");
 }
 
 /* ************************************************************************** */
