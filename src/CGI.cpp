@@ -106,6 +106,8 @@ bool CGI::startChild(const Request& request, const LocationConfig& lc, const std
 	}
 	std::string script(scriptBuffer);
 	std::string interpreter(interpreterBuffer);
+	// keep from here to devide path into directory and scriptname. 
+	// directory passing to chdir(), and scriptname as the arguemnts
 	size_t slash = script.find_last_of('/');
 	std::string directory = script.substr(0, slash + 1);
 
@@ -152,6 +154,7 @@ bool CGI::startChild(const Request& request, const LocationConfig& lc, const std
 	for (size_t i = 0; i < environment.size(); ++i)
 		env.push_back(&environment[i][0]);
 	env.push_back(NULL);
+	// instead of &script[0] use scriptname. 
 	char* args[] = {&interpreter[0], &script[0], NULL};
 
 	if (dup2(inputPipe[0], STDIN_FILENO) == -1
@@ -213,6 +216,7 @@ bool CGI::start(const Request& request, const LocationConfig& lc, const std::str
 	}
 
 	// Only the parent's pipe ends are non-blocking; the script uses normal I/O.
+	// I will add a util function here to set non block and fd close exec
 	if (fcntl(inputPipe[1], F_SETFL, O_NONBLOCK) == -1
 		|| fcntl(outputPipe[0], F_SETFL, O_NONBLOCK) == -1)
 	{
