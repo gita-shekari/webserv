@@ -45,7 +45,7 @@ bool	UriUtils::handleRawTarget(Request& req)
 	return true;
 }
 
-//are all '%'s followed by 2 valid hex digit?
+//checks if percent encoding exists in a text: '%' followed by 2 valid hex digit
 bool	UriUtils::validatePercentEncoding(const std::string& str)
 {
 	for (size_t i = 0; i < str.size(); ++i)
@@ -93,7 +93,7 @@ bool	UriUtils::percentDecode(const std::string& input, std::string& output)
 	return true;
 }
 
-
+//validates that the decoded path is non-empty, starts with / and contains no ASCII control characters (0-31 or 127)
 bool	UriUtils::validateDecodedPath(const std::string& path)
 {
 	if (path.empty())
@@ -106,8 +106,6 @@ bool	UriUtils::validateDecodedPath(const std::string& path)
 	{
 		unsigned char c = static_cast<unsigned char>(path[i]);
 
-		if (c == '\0')
-			return false;
 		if (c < 32 || c == 127)
 			return false;
 	}
@@ -168,4 +166,30 @@ int	UriUtils::hexValue(char c)
 	if (c >= 'A' && c <= 'F')
 		return c - 'A' + 10;
 	return -1;
+}
+
+std::string	UriUtils::percentEncoding(const std::string& path)
+{
+	std::string ret;
+	const char* hex = "0123456789ABCDEF";
+
+	for (size_t i = 0; i < path.size(); ++i)
+	{
+		unsigned char c = static_cast<unsigned char>(path[i]);
+
+		if ((c >= 'A' && c <= 'Z') ||
+			(c >= 'a' && c <= 'z') ||
+			(c >= '0' && c <= '9') ||
+			c == '-' || c == '.' || c == '_' || c == '~' || c == '/')
+		{
+			ret += c;
+		}
+		else
+		{
+			ret += '%';
+			ret += hex[c / 16];
+			ret += hex[c % 16];
+		}
+	}
+	return ret;
 }

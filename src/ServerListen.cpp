@@ -5,18 +5,7 @@
 // for closing socket
 #include <unistd.h>
 
-// not used?
-void	Server::validateUniquePorts(void) const
-{
-	for (size_t i = 0; i < _config.size(); ++i)
-	{
-		for (size_t j = i + 1; j < _config.size(); ++j)
-		{
-			if (_config[i].port == _config[j].port)
-				throw ServerException();
-		}
-	}
-}
+
 
 void	Server::setListeningSockets(void)
 {
@@ -31,9 +20,16 @@ void	Server::setListeningSockets(void)
 
 int		Server::createListeningSocket(const ServerConfig& config)
 {
+	struct in_addr hostAddress = {};
+
+	if (!Utils::parseIPv4(config.host, hostAddress))
+	{
+		Logger::error("Invalid listening host: " + config.host);
+		throw ServerException();
+	}
+
 	int fd = socket(AF_INET, SOCK_STREAM, 0);
 	//AF_INET : IPv4 protocol SOCK_STREAM: TCP socket
-	// this is for linux, do we need to write a seperate one for windows? how to decide which one to use?
 
 	if (fd == -1)
 	{
@@ -55,7 +51,7 @@ int		Server::createListeningSocket(const ServerConfig& config)
 		throw ServerException();
 	}
 
-	if (!setNonBlocking(fd))
+	if (!Utils::setNonBlocking(fd) || !Utils::setCloseExec(fd))
 	{
 		close(fd);
 		throw ServerException();
@@ -70,11 +66,10 @@ int		Server::createListeningSocket(const ServerConfig& config)
 	int opt = 1;
 	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
-	//config file contents goes here?
 	sockaddr_in serverAddress = {};
 	serverAddress.sin_family = AF_INET;
 	serverAddress.sin_port = htons(config.port);
-	serverAddress.sin_addr.s_addr = INADDR_ANY;
+	serverAddress.sin_addr = hostAddress;
 
 	if (bind(fd, (struct sockaddr*)&serverAddress, sizeof(serverAddress)) == -1)
 	{
@@ -111,11 +106,16 @@ int		Server::createListeningSocket(const ServerConfig& config)
 	}
 
 	Logger::info(
-	"listening socket established on port="
+	"listening socket established on " + config.host + ":"
 	+ std::to_string(config.port)
 	+ " fd="
 	+ std::to_string(fd)
 	);
 
 	return fd;
+}
+
+bool	Server::isListeningFd(int fd) const
+{
+	return _listeners.find(fd) != _listeners.end();
 }
