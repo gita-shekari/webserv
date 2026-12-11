@@ -208,6 +208,7 @@ bool	Client::resetClient()
 	_request.clear();
 	_parser.reset();
 	_state = READ_REQ;
+	_cgiPipesRegistered = false;
 	return true;
 }
 
