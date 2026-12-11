@@ -159,6 +159,9 @@ void	Client::matchLocation(const std::vector<LocationConfig>& locations)
 }
 void Client::prepareResponseForSending()
 {
+	if (_closeAfterResponse)
+		_response.headers["Connections"] = "close";
+	// add all response builder to check the connection status
 	_writeBuffer = _builder.serialize(_response);
 	_writeOffSet = 0;
 	_state = SENDING_RESPONSE;
@@ -213,6 +216,7 @@ const std::string& Client::getRequestBody() const
 	return _request.body;
 }
 
+// TODO: seperate the response to build response.
 void Client::finishCGI(const ServerConfig& serverConfig)
 {
 	// CGI headers may use CRLF or LF. A missing/oversized header block is a bad gateway response.
