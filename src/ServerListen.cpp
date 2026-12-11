@@ -5,18 +5,7 @@
 // for closing socket
 #include <unistd.h>
 
-// TODO: to delete -> not used?
-void	Server::validateUniquePorts(void) const
-{
-	for (size_t i = 0; i < _config.size(); ++i)
-	{
-		for (size_t j = i + 1; j < _config.size(); ++j)
-		{
-			if (_config[i].port == _config[j].port)
-				throw ServerException();
-		}
-	}
-}
+
 
 void	Server::setListeningSockets(void)
 {
@@ -54,7 +43,7 @@ int		Server::createListeningSocket(const ServerConfig& config)
 		throw ServerException();
 	}
 
-	if (!setNonBlocking(fd))
+	if (!Utils::setNonBlocking(fd) || !Utils::setCloseExec(fd))
 	{
 		close(fd);
 		throw ServerException();
@@ -73,7 +62,7 @@ int		Server::createListeningSocket(const ServerConfig& config)
 	sockaddr_in serverAddress = {};
 	serverAddress.sin_family = AF_INET;
 	serverAddress.sin_port = htons(config.port);
-	serverAddress.sin_addr.s_addr = INADDR_ANY;
+	serverAddress.sin_addr.s_addr = INADDR_ANY; // TODO: change to host
 
 	if (bind(fd, (struct sockaddr*)&serverAddress, sizeof(serverAddress)) == -1)
 	{

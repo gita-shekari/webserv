@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <unistd.h>
+#include <sys/wait.h>
+#include <cerrno>
 
 void	Server::markForClose(int fd)
 {
@@ -40,7 +42,16 @@ void	Server::shutdown()
 		closeClient(clientFd);
 	}
 
-	// 3. close any remaining registered CGI pipes
+	// 3. reap CGI processes killed during clean up
+	for (size_t i = 0; i < _cgiToReap.size(); i++)
+	{
+		while (waitpid(_cgiToReap[i], NULL, 0) == -1
+				&& errno == EINTR)
+		{}
+	}
+	_cgiToReap.clear();
+
+	// 4. close any remaining registered CGI pipes
 	while (!_pipeFds.empty())
 	{
 		int pipeFd = _pipeFds.begin()->first;
@@ -88,29 +99,19 @@ void	Server::closeClient(int clientFd)
 		return ;
 
 	std::cout << "closeClient() called: fd=" << clientFd << std::endl;
-	
-	cleanupCgi(clientFd);
+
+	//cleanupCgi(clientFd);
+	cleanupCGI(it->second);
 	removePollFd(clientFd);
 	close(clientFd);
 	_clients.erase(it);
 }
 
-void	Server::cleanupCgi(int clientFd)
+void	Server::removeClosedPollfds()
 {
-	std::map<int, int>::iterator it = _pipeFds.begin();
-
-	while (it != _pipeFds.end())
-	{
-		if (it->second == clientFd)
-		{
-			int pipeFd = it->first;
-
-			removePollFd(pipeFd);
-			close(pipeFd);
-
-			it = _pipeFds.erase(it);
-		}
-		else
-			++it;
-	}
+	// Dispatch is finished, so removing retired pipe slots can no longer skip an event.
+	_pollfds.erase(
+        std::remove_if(_pollfds.begin(), _pollfds.end(),
+            [](const pollfd& pfd) { return pfd.fd == -1; }),
+        _pollfds.end());
 }
