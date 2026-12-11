@@ -110,19 +110,10 @@ void Server::handleClientEvent(pollfd& pfd, short& revents, Client& client)
 			return ; // continue the loop
 
 		pfd.events &= ~POLLOUT;
-		/////// TODO: gita add this
-		// CGI responses use Connection: close; close only after the full buffer is sent.
-		if (client.getCgiPipesRegistered())
-			markForClose(client.getFd());
 
-		///////
 		if (client.getIsMarkedForClose())
 			return ;
-		if (client.getPeerReadClosed())
-		{
-			markForClose(client.getFd());
-			return ;
-		}
+
 		if (!client.resetClient())
 		{
 			markForClose(client.getFd());

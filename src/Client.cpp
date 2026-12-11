@@ -207,7 +207,6 @@ bool	Client::resetClient()
 	_locationIndex = static_cast<size_t>(-1);
 	_request.clear();
 	_parser.reset();
-	// no? _builder.clear()
 	_state = READ_REQ;
 	return true;
 }
