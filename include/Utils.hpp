@@ -1,6 +1,7 @@
 #pragma once
 
-#include <string> 
+#include <string>
+#include <netinet/in.h>
 
 namespace Utils
 {
@@ -9,4 +10,5 @@ namespace Utils
 	std::string	trim(const std::string& str);
 	bool		setNonBlocking(int fd);
 	bool		setCloseExec(int fd);
+	bool		parseIPv4(const std::string& text, struct in_addr& address);
 }

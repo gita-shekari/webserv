@@ -1,5 +1,6 @@
 #include "Client.hpp"
 #include "RoutingUtils.hpp"
+#include "UriUtils.hpp"
 
 /**
  * @brief Checks whether a requested filesystem path can be handled by the server.
@@ -313,7 +314,7 @@ void Client::handleUpload(const ServerConfig& serverConfig, const LocationConfig
 	if (resourceUri.empty() || resourceUri[resourceUri.size() - 1] != '/')
 		resourceUri += '/';
 	resourceUri += name.str();
-	_response = _builder.buildCreatedResponse(resourceUri);
+	_response = _builder.buildCreatedResponse(UriUtils::percentEncoding(resourceUri));
 	_state = RESPONSE_READY;
 }
 /**
@@ -335,7 +336,7 @@ void Client::routingGet(const ServerConfig& sc, const LocationConfig& lc, std::s
 		if (!_request.path.empty() && _request.path[_request.path.size() - 1] != '/')
 		{
 			Logger::debug("GET directory missing trailing slash: redirecting with 301");
-			return handleRedirect(301, _request.path + '/');
+			return handleRedirect(301, UriUtils::percentEncoding(_request.path + '/'));
 		}
 		if (!lc.index.empty())
 		{
@@ -378,7 +379,7 @@ void Client::routingPost(const ServerConfig& sc, const LocationConfig& lc, std::
 		if (!_request.path.empty() && _request.path[_request.path.size() - 1] != '/')
 		{
 			Logger::debug("redirect post directory no /: code 307");
-			return handleRedirect(307, _request.path + '/');
+			return handleRedirect(307, UriUtils::percentEncoding(_request.path + '/'));
 		}
 		if (!lc.index.empty())
 		{

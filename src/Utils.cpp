@@ -73,3 +73,51 @@ bool	Utils::setCloseExec(int fd)
 	}
 	return true;
 }
+
+// TODO: make sure to check on 127.00.000
+bool	Utils::parseIPv4(const std::string& text, struct in_addr& address)
+{
+	size_t i = 0;
+	in_addr_t	result = 0;
+
+	for (size_t section = 0; section < 4; ++section)
+	{
+		if (i > text.size())
+			return false;
+		if (text[i] == '0'
+			&& i + 1 < text.size()
+			&& text[i + 1] != '.')
+			return false;
+		
+		unsigned int value = 0;
+		size_t	digits = 0;
+
+		while (i < text.size() && text[i] != '.')
+		{
+			if (text[i] < '0' || text[i] > '9')
+				return false;
+			value = value * 10 + (text[i] - '0');
+			++digits;
+
+			if (digits > 3 || value > 255)
+				return false;
+			
+			++i;
+		}
+		if (digits == 0)
+			return false;
+		
+		result = (result << 8) | value;
+
+		if (section < 3)
+		{
+			if (i >= text.size() || text[i] != '.')
+				return false;
+			++i;
+		}
+		else if (i != text.size())
+			return false;
+	}
+	address.s_addr = htonl(result);
+	return true;
+}

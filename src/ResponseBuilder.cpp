@@ -1,4 +1,5 @@
 #include "ResponseBuilder.hpp"
+#include "UriUtils.hpp"
 
 /**
  * @brief This function converts a response to a valid foramt
@@ -174,30 +175,32 @@ Response ResponseBuilder::buildListingResponse(const std::vector<std::string>& l
 	body += "<html>\n";
 	body += "<head>\n";
 	body += "<title>Index of ";
-	body += requestPath;
+	body += escapeHtml(requestPath);
 	body += "</title>\n";
 	body += "</head>\n";
 	body += "<body>\n";
 	body += "<h1>Index of ";
-	body += requestPath;
+	body += escapeHtml(requestPath);
 	body += "</h1>\n";
 	body += "<ul>\n";
 
 	for (size_t i = 0; i < list.size(); ++i)
 	{
+		// build the decoded URL path
+		std::string entryPath = requestPath;
+		if (!entryPath.empty() && entryPath[entryPath.size() - 1] != '/')
+			entryPath += '/';
+		entryPath += list[i];
+
+		// encode the URL, then escape it for the HTML attribute
+		std::string href = UriUtils::percentEncoding(entryPath);
+		
 		body += "<li><a href=\"";
-
-		if (!requestPath.empty() && requestPath[requestPath.size() - 1] != '/')
-		{
-			body += requestPath;
-			body += "/";
-		}
-		else
-			body += requestPath;
-
-		body += list[i];
+		body += escapeHtml(href);
 		body += "\">";
-		body += list[i];
+
+		// display the original filename as plain text
+		body += escapeHtml(list[i]);
 		body += "</a></li>\n";
 	}
 
@@ -211,4 +214,23 @@ Response ResponseBuilder::buildListingResponse(const std::vector<std::string>& l
 	response.headers["Content-Length"] = std::to_string(response.body.size());
 
 	return response;
+}
+
+std::string	ResponseBuilder::escapeHtml(const std::string& text)
+{
+	std::string ret;
+
+	for (size_t i = 0; i < text.size(); ++i)
+	{
+		switch (text[i])
+		{
+			case '&': ret += "&amp;"; break;
+			case '<': ret += "&lt;"; break;
+			case '>': ret += "&gt;"; break;
+			case '"': ret += "&quot;"; break;
+			case '\'': ret += "&#39;"; break;
+			default: ret += text[i]; break;
+		}
+	}
+	return ret;
 }

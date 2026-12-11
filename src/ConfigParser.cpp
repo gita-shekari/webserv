@@ -1,4 +1,5 @@
 #include "ConfigParser.hpp"
+#include "Utils.hpp"
 #include <set>
 
 ConfigParser::ConfigParser() : _current(0)
@@ -93,51 +94,8 @@ bool ConfigParser::isValidPort(const std::string& token)
 
 bool ConfigParser::isValidHost(const std::string& token)
 {
-	if (token.empty())
-		return false;
-
-	size_t i = 0;
-
-	for (size_t section = 0; section < 4; section++)
-	{
-		if (i >= token.size())
-			return false;
-		
-		if (token[i] == '0' && i + 1 < token.size() && token[i+1] != '.')
-			return false;
-
-		int value = 0;
-		size_t digits = 0;
-
-		while (i < token.size() && token[i] != '.')
-		{
-			if (!std::isdigit(static_cast<unsigned char>(token[i])))
-				return false;
-
-			value = value * 10 + (token[i] - '0');
-			digits++;
-
-			if (digits > 3 || value > 255)
-				return false;
-
-			i++;
-		}
-
-		if (digits == 0)
-			return false;
-
-		if (section < 3)
-		{
-			if (i >= token.size() || token[i] != '.')
-				return false;
-
-			i++;
-		}
-		else if (i != token.size())
-			return false;
-	}
-
-	return true;
+	struct in_addr address = {};
+	return Utils::parseIPv4(token, address);
 }
 
 size_t ConfigParser::extract_size(const std::string& token)
