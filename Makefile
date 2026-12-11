@@ -9,60 +9,80 @@ OBJ := $(SRC:.cpp=.o)
 
 TEST_DIR := test_files
 TEST_BIN_DIR := tests/bin
+TEST_HEADERS := $(TEST_DIR)/TestRunner.hpp $(wildcard include/*.hpp)
 
 UNIT_ROUTING_UTIL_BIN := $(TEST_BIN_DIR)/test_routing_utils
 UNIT_URI_UTIL_BIN := $(TEST_BIN_DIR)/test_uri_utils
 UNIT_REQUEST_PARSER_BIN := $(TEST_BIN_DIR)/test_request_parser
 
+COMPONENT_ROUTING_BIN := $(TEST_BIN_DIR)/test_component_routing
 COMPONENT_BODY_LIMITS_BIN := $(TEST_BIN_DIR)/test_body_limits
 
-BODY_LIMITS_SRC := $(filter-out src/main.cpp,$(SRC))
+UNIT_ROUTING_UTIL_SRC := \
+	$(TEST_DIR)/test_routing_utils.cpp \
+	src/RoutingUtils.cpp
 
-### add more unit test bins in here
-UNIT_TEST_BINS := \
-	$(UNIT_ROUTING_UTIL_BIN) \
-	$(UNIT_URI_UTIL_BIN) \
-	$(UNIT_REQUEST_PARSER_BIN)
+UNIT_URI_UTIL_SRC := \
+	$(TEST_DIR)/test_uri_utils.cpp \
+	src/UriUtils.cpp \
+	src/Http.cpp
 
-## ---- Targets ---- ##
+UNIT_REQUEST_PARSER_SRC := \
+	$(TEST_DIR)/test_request_parser.cpp \
+	src/RequestParser.cpp \
+	src/UriUtils.cpp \
+	src/Http.cpp \
+	src/Utils.cpp \
+	src/Logger.cpp
+
+COMPONENT_ROUTING_SRC := \
+	$(TEST_DIR)/test_component_routing/test_routing.cpp \
+	src/ClientRouting.cpp \
+	src/Client.cpp \
+	src/Http.cpp \
+	src/CGI.cpp \
+	src/Utils.cpp \
+	src/RequestParser.cpp \
+	src/RoutingUtils.cpp \
+	src/ResponseBuilder.cpp \
+	src/Logger.cpp \
+	src/UriUtils.cpp
+
+COMPONENT_BODY_LIMITS_SRC := \
+	$(TEST_DIR)/test_body_limits.cpp \
+	$(filter-out src/main.cpp,$(SRC))
+
+## ---- Build ---- ##
+
 all: $(NAME)
 
 $(NAME): $(OBJ)
-	$(CXX) $(CXXFLAGS) $(OBJ) -o $(NAME)
+	$(CXX) $(CXXFLAGS) $(OBJ) -o $@
 
-%.o: %.cpp
+%.o: %.cpp $(wildcard include/*.hpp)
 	$(CXX) $(CXXFLAGS) $(INCLUDE) -c $< -o $@
 
-$(UNIT_ROUTING_UTIL_BIN): \
-		$(TEST_DIR)/test_routing_utils.cpp \
-		$(TEST_DIR)/TestRunner.hpp \
-		src/RoutingUtils.cpp 
-	mkdir -p $(TEST_BIN_DIR)
-	$(CXX) $(INCLUDE) $(CXXFLAGS) $(TEST_DIR)/test_routing_utils.cpp src/RoutingUtils.cpp -o $@
+## ---- Test binaries ---- ##
 
-$(UNIT_URI_UTIL_BIN): \
-		$(TEST_DIR)/test_uri_utils.cpp \
-		$(TEST_DIR)/TestRunner.hpp \
-		src/UriUtils.cpp \
-		src/Http.cpp
-	mkdir -p $(TEST_BIN_DIR)
-	$(CXX) $(INCLUDE) $(CXXFLAGS) $(TEST_DIR)/test_uri_utils.cpp src/UriUtils.cpp src/Http.cpp -o $@
+$(TEST_BIN_DIR):
+	mkdir -p $@
 
-$(UNIT_REQUEST_PARSER_BIN): \
-		$(TEST_DIR)/test_request_parser.cpp \
-		$(TEST_DIR)/TestRunner.hpp \
-		src/RequestParser.cpp \
-		src/UriUtils.cpp \
-		src/Http.cpp
-	mkdir -p $(TEST_BIN_DIR)
-	$(CXX) $(INCLUDE) $(CXXFLAGS) $(TEST_DIR)/test_request_parser.cpp src/RequestParser.cpp src/UriUtils.cpp src/Http.cpp -o $@
+$(UNIT_ROUTING_UTIL_BIN): $(UNIT_ROUTING_UTIL_SRC) $(TEST_HEADERS) | $(TEST_BIN_DIR)
+	$(CXX) $(INCLUDE) $(CXXFLAGS) $(UNIT_ROUTING_UTIL_SRC) -o $@
 
-$(COMPONENT_BODY_LIMITS_BIN): $(TEST_DIR)/test_body_limits.cpp \
-		$(TEST_DIR)/TestRunner.hpp \
-		$(BODY_LIMITS_SRC) \
-		$(wildcard include/*.hpp)
-	mkdir -p $(TEST_BIN_DIR)
-	$(CXX) $(INCLUDE) $(CXXFLAGS) $(TEST_DIR)/test_body_limits.cpp $(BODY_LIMITS_SRC) -o $@
+$(UNIT_URI_UTIL_BIN): $(UNIT_URI_UTIL_SRC) $(TEST_HEADERS) | $(TEST_BIN_DIR)
+	$(CXX) $(INCLUDE) $(CXXFLAGS) $(UNIT_URI_UTIL_SRC) -o $@
+
+$(UNIT_REQUEST_PARSER_BIN): $(UNIT_REQUEST_PARSER_SRC) $(TEST_HEADERS) | $(TEST_BIN_DIR)
+	$(CXX) $(INCLUDE) $(CXXFLAGS) $(UNIT_REQUEST_PARSER_SRC) -o $@
+
+$(COMPONENT_ROUTING_BIN): $(COMPONENT_ROUTING_SRC) $(TEST_HEADERS) | $(TEST_BIN_DIR)
+	$(CXX) $(INCLUDE) $(CXXFLAGS) $(COMPONENT_ROUTING_SRC) -o $@
+
+$(COMPONENT_BODY_LIMITS_BIN): $(COMPONENT_BODY_LIMITS_SRC) $(TEST_HEADERS) | $(TEST_BIN_DIR)
+	$(CXX) $(INCLUDE) $(CXXFLAGS) $(COMPONENT_BODY_LIMITS_SRC) -o $@
+
+## ---- Run individual tests ---- ##
 
 test-routing-utils: $(UNIT_ROUTING_UTIL_BIN)
 	./$(UNIT_ROUTING_UTIL_BIN)
@@ -73,14 +93,21 @@ test-uri-utils: $(UNIT_URI_UTIL_BIN)
 test-request-parser: $(UNIT_REQUEST_PARSER_BIN)
 	./$(UNIT_REQUEST_PARSER_BIN)
 
+test-component-routing: $(COMPONENT_ROUTING_BIN)
+	./$(COMPONENT_ROUTING_BIN)
+
 test-body-limits: $(COMPONENT_BODY_LIMITS_BIN)
 	./$(COMPONENT_BODY_LIMITS_BIN) $(TEST_DIR)/fixtures/body_limits.conf
 
-######## ADD UNIT TESTS #############
+## ---- Run test groups ---- ##
+
 test-unit: test-routing-utils test-uri-utils test-request-parser
 
-#### ADD OTHER LAYER OF TEST ####
-test: test-unit
+test-component: test-component-routing test-body-limits
+
+test: test-unit test-component
+
+## ---- Cleanup ---- ##
 
 clean-tests:
 	rm -rf $(TEST_BIN_DIR)
@@ -91,6 +118,10 @@ clean: clean-tests
 fclean: clean
 	rm -f $(NAME)
 
-re: fclean all
+re: fclean
+	$(MAKE) all
 
-.PHONY: all clean fclean re test test-unit test-routing-utils test-uri-utils test-request-parser clean-tests test-body-limits
+.PHONY: all clean fclean re clean-tests \
+	test test-unit test-component \
+	test-routing-utils test-uri-utils test-request-parser \
+	test-component-routing test-body-limits
