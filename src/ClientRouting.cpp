@@ -448,7 +448,17 @@ void Client::routing(const ServerConfig& serverConfig)
 		return handleRedirect(lc.redirect_code, lc.redirect_target);
 
 	if (!RoutingUtils::isMethodAllowed(lc, _request.method))
-		return handleErrorResponse(serverConfig, METHODE_NOT_ALLOWED);
+	{
+		std::string methods = "";
+		for (std::vector<std::string>::const_iterator it = lc.methods.begin(); it != lc.methods.end(); ++it)
+		{
+			methods += *it + " ";
+		}
+		handleErrorResponse(serverConfig, METHODE_NOT_ALLOWED);
+		_response.headers["Allow"] = methods;
+		return ;
+	}
+		
 
 	std::string fullPath = RoutingUtils::getCorrectFullPath(serverConfig, lc, _request.path);
 

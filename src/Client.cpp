@@ -220,7 +220,6 @@ const std::string& Client::getRequestBody() const
 	return _request.body;
 }
 
-// TODO: seperate the response to build response.
 void Client::finishCGI(const ServerConfig& serverConfig)
 {
 	// CGI headers may use CRLF or LF. A missing/oversized header block is a bad gateway response.

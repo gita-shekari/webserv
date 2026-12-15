@@ -82,10 +82,7 @@ ParseStatus	Server::parseClientRequest(Client& client)
 	}
 	return status;
 }
-/** 1. Recv > 0: receive data and append to _readBuffer
- *  2. Recv = 0: at READ_REQ state mark to close fd; at other state: client close its sending end to the server, mark peerReadClose. 
- *  3. Recv < 0: ECONNENTRESET | ETIMEDOUT | other deadful error mark to close fd; EAGAIN | EWOULDBLOCK | EINTER will be logged and move on to next step. 
- */
+
 void	Server::receiveClientData(Client& client)
 {
 	char buffer[1024];
