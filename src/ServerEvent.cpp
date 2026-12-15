@@ -40,11 +40,13 @@ void	Server::processClientRequest(pollfd& pfd, Client& client)
 	{
 		client.routing(_config[client.getServerIndex()]);
 	}
-	if (client.getState() == CGI_RUNNING && !client.getCgiPipesRegistered())
+	if (client.getState() == CGI_RUNNING)
 	{
-		// TODO: Shouldn't deregister the pfd.events: because we need to keep listening client's on POLLIN and POLLOUT is not registered yet.  	
-		//pfd.events = 0;
-		registerCgiPipes(client);
+		// remove checking poll events on the client socket which is peerreadclosed during CGI runnning. Otherwise it might constantly checking for a POLLHUP or recv and consum cpu
+		if (client.getPeerReadClosed())
+			pfd.fd = -pfd.fd - 1;
+		if (!client.getCgiPipesRegistered())
+			registerCgiPipes(client);
 		return;
 	}
 	if (client.getState() == RESPONSE_READY)
@@ -56,7 +58,7 @@ void	Server::processClientRequest(pollfd& pfd, Client& client)
 
 void Server::handleListeningEvent(short revents, int fd)
 {
-	if (revents & (POLLNVAL | POLLERR))
+	if (revents & (POLLNVAL | POLLERR | POLLHUP))
 	{
 		std::string event;
 		if (revents & POLLNVAL)
@@ -74,38 +76,33 @@ void Server::handleListeningEvent(short revents, int fd)
 
 void Server::handleClientEvent(pollfd& pfd, short& revents, Client& client)
 {
-	if (revents & (POLLNVAL | POLLERR | POLLHUP))
+	if (revents & (POLLNVAL | POLLERR))
 	{
 		if (revents & POLLNVAL)
 			Logger::error("poll returned POLLNVAL: invalid registered fd="
 			+ std::to_string(client.getFd()) + " action=close_client");
-		else if (revents & POLLERR)
+		else
 			Logger::warning("client socket reported POLLERR: fd="
 			+ std::to_string(client.getFd()) + " action=close_client");
-		else
-			Logger::info("client socket hangup: fd="
-			+ std::to_string(client.getFd()) + " action=close_client");	
 		markForClose(client.getFd());
 		return ;
 	}
 
-	if (revents & POLLIN)
+	if (!client.getPeerReadClosed() 
+		&& revents & (POLLIN | POLLHUP))
+	{
 		receiveClientData(client); // receiving data and deal with EOF
-	if (client.getIsMarkedForClose())
-		return ; 
-	if (client.getPeerReadClosed())
-		pfd.events &= ~POLLIN;
+		if (client.getIsMarkedForClose())
+			return ; 
+		if (client.getPeerReadClosed())
+			pfd.events &= ~POLLIN;
+	}
+
 	// means during waiting for processing finished request and client close its sending to Server. Then we deregister POLLIN and no longer listening to this return event. 
 
-	if (revents & POLLOUT)
+	if (client.getState() == SENDING_RESPONSE 
+		&& (revents & (POLLOUT | POLLHUP)))
 	{
-		if (client.getState() != SENDING_RESPONSE)
-		{
-			pfd.events &= ~POLLOUT;
-			Logger::error("POLLOUT received without a response to send");
-        	return ;
-		}
-
 		if (!sendClientData(client))
 			return ; // continue the loop
 

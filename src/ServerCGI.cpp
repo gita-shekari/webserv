@@ -36,19 +36,23 @@ void Server::cleanupCGI(Client& client)
 	}
 	cgi.reset();
 }
-
+// only cgi is using it
 void Server::prepareClientResponse(Client& client)
 {
 	if (client.getState() == RESPONSE_READY)
 		client.prepareResponseForSending();
 	// Pipe events, unlike client events, must explicitly enable the client's writable event.
-	// TODO: client fd should still listen on POLLIN? 
 	for (size_t i = 0; i < _pollfds.size(); ++i)
 	{
 		if (_pollfds[i].fd == client.getFd())
 		{
 			_pollfds[i].events |= POLLOUT;
 			break;
+		}
+		if (_pollfds[i].fd == -client.getFd() - 1)
+		{
+			_pollfds[i].fd = client.getFd();
+			_pollfds[i].events |= POLLOUT;
 		}
 	}
 }

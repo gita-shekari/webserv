@@ -84,7 +84,7 @@ void	Server::removePollFd(int fd)
 	for (std::vector<pollfd>::iterator it = _pollfds.begin();
 		it != _pollfds.end(); )
 	{
-		if (it->fd == fd)
+		if (it->fd == fd || it->fd == -fd - 1)
 			it = _pollfds.erase(it);
 		else
 			++it;

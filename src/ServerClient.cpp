@@ -111,20 +111,8 @@ void	Server::receiveClientData(Client& client)
 	else
 	{
 		const int saveErr = errno;
-		if (saveErr == EAGAIN || saveErr == EWOULDBLOCK)
-			return ;
-		if (saveErr == ECONNRESET || saveErr == ETIMEDOUT)
-		{
-			markForClose(fd);
-			Logger::info("recv: client connection ended");
-		}
-		else if (saveErr == EINTR)
-			Logger::debug("recv interrupted; retry on the next event");
- 		else
-		{
-			Logger::systemError(Logger::ERROR, "recv failed", saveErr);
-			markForClose(fd);
-		}
+		Logger::systemError(Logger::ERROR, "recv failed", saveErr);
+		markForClose(fd);
 		return ;
 	}
 }
@@ -150,8 +138,6 @@ bool Server::sendClientData(Client& client)
 	if (bytesSent == -1)
 	{
 		int saveErr = errno;
-		if (saveErr == EAGAIN || saveErr == EWOULDBLOCK || saveErr == EINTR)
-			return false;
 		Logger::systemError(Logger::ERROR, "send failed", saveErr);
 		markForClose(fd);
 	}
