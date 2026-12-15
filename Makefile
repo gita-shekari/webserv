@@ -15,7 +15,7 @@ UNIT_ROUTING_UTIL_BIN := $(TEST_BIN_DIR)/test_routing_utils
 UNIT_URI_UTIL_BIN := $(TEST_BIN_DIR)/test_uri_utils
 UNIT_REQUEST_PARSER_BIN := $(TEST_BIN_DIR)/test_request_parser
 
-COMPO_ROUTING_BIN := $(TEST_BIN_DIR)/test_component_routing
+COMPONENT_ROUTING_BIN := $(TEST_BIN_DIR)/test_component_routing
 COMPONENT_BODY_LIMITS_BIN := $(TEST_BIN_DIR)/test_body_limits
 
 UNIT_ROUTING_UTIL_SRC := \
@@ -55,7 +55,7 @@ COMPONENT_BODY_LIMITS_SRC := \
 ## ---- Build ---- ##
 
 COMPO_TEST_BIN := \
-	$(COMPO_ROUTING_BIN)
+	$(COMPONENT_ROUTING_BIN)
 
 ## ---- Targets ---- ##
 all: $(NAME)
@@ -71,31 +71,8 @@ $(NAME): $(OBJ)
 $(TEST_BIN_DIR):
 	mkdir -p $@
 
-$(UNIT_REQUEST_PARSER_BIN): \
-		$(TEST_DIR)/test_request_parser.cpp \
-		$(TEST_DIR)/TestRunner.hpp \
-		src/RequestParser.cpp \
-		src/UriUtils.cpp \
-		src/Http.cpp \
-		src/Utils.cpp
-	mkdir -p $(TEST_BIN_DIR)
-	$(CXX) $(INCLUDE) $(CXXFLAGS) $(TEST_DIR)/test_request_parser.cpp src/RequestParser.cpp src/UriUtils.cpp src/Http.cpp src/Utils.cpp -o $@
-
-$(COMPO_ROUTING_BIN): \
-		$(TEST_DIR)/test_component_routing/test_routing.cpp \
-		$(TEST_DIR)/TestRunner.hpp \
-		src/ClientRouting.cpp \
-		src/Client.cpp \
-		src/RequestParser.cpp \
-		src/RoutingUtils.cpp \
-		src/ResponseBuilder.cpp \
-		src/Logger.cpp \
-		src/UriUtils.cpp \
-		src/Utils.cpp \
-		src/CGI.cpp \
-		src/Http.cpp
-	mkdir -p $(TEST_BIN_DIR)
-	$(CXX) $(INCLUDE) $(CXXFLAGS) $(TEST_DIR)/test_component_routing/test_routing.cpp src/ClientRouting.cpp src/Client.cpp src/RequestParser.cpp src/RoutingUtils.cpp src/ResponseBuilder.cpp src/Logger.cpp src/UriUtils.cpp src/Utils.cpp src/CGI.cpp src/Http.cpp -o $@
+$(UNIT_ROUTING_UTIL_BIN): $(UNIT_ROUTING_UTIL_SRC) $(TEST_HEADERS) | $(TEST_BIN_DIR)
+	$(CXX) $(INCLUDE) $(CXXFLAGS) $(UNIT_ROUTING_UTIL_SRC) -o $@
 
 $(UNIT_URI_UTIL_BIN): $(UNIT_URI_UTIL_SRC) $(TEST_HEADERS) | $(TEST_BIN_DIR)
 	$(CXX) $(INCLUDE) $(CXXFLAGS) $(UNIT_URI_UTIL_SRC) -o $@
@@ -120,8 +97,8 @@ test-uri-utils: $(UNIT_URI_UTIL_BIN)
 test-request-parser: $(UNIT_REQUEST_PARSER_BIN)
 	./$(UNIT_REQUEST_PARSER_BIN)
 
-test-component-routing: $(COMPO_ROUTING_BIN)
-	./$(COMPO_ROUTING_BIN)
+test-component-routing: $(COMPONENT_ROUTING_BIN)
+	./$(COMPONENT_ROUTING_BIN)
 test-body-limits: $(COMPONENT_BODY_LIMITS_BIN)
 	./$(COMPONENT_BODY_LIMITS_BIN) $(TEST_DIR)/fixtures/body_limits.conf
 
@@ -146,4 +123,4 @@ fclean: clean
 re: fclean
 	$(MAKE) all
 
-.PHONY: all clean fclean re test test-unit test-routing-utils test-uri-utils test-request-parser clean-tests test_component_routing test-body-limits
+.PHONY: all clean fclean re test test-unit test-routing-utils test-uri-utils test-request-parser clean-tests test-component test-component-routing test-body-limits
