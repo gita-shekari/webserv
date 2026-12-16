@@ -42,14 +42,16 @@ void	Server::shutdown()
 		closeClient(clientFd);
 	}
 
-	for (size_t i = 0; i < _cgiToReap.size(); ++i)
+	// 3. reap CGI processes killed during clean up
+	for (size_t i = 0; i < _cgiToReap.size(); i++)
 	{
-		while (waitpid(_cgiToReap[i], NULL, 0) == -1 && errno == EINTR)
+		while (waitpid(_cgiToReap[i], NULL, 0) == -1
+				&& errno == EINTR)
 		{}
 	}
 	_cgiToReap.clear();
 
-	// 3. close any remaining registered CGI pipes
+	// 4. close any remaining registered CGI pipes
 	while (!_pipeFds.empty())
 	{
 		int pipeFd = _pipeFds.begin()->first;
@@ -64,7 +66,7 @@ void	Server::shutdown()
 	while (!_listeners.empty())
 	{
 		int listenerFd = _listeners.begin()->first;
-
+		
 		removePollFd(listenerFd);
 		close(listenerFd);
 
@@ -82,7 +84,7 @@ void	Server::removePollFd(int fd)
 	for (std::vector<pollfd>::iterator it = _pollfds.begin();
 		it != _pollfds.end(); )
 	{
-		if (it->fd == fd)
+		if (it->fd == fd || it->fd == -fd - 1)
 			it = _pollfds.erase(it);
 		else
 			++it;
@@ -98,26 +100,18 @@ void	Server::closeClient(int clientFd)
 
 	std::cout << "closeClient() called: fd=" << clientFd << std::endl;
 
-	cleanupCgi(clientFd);
+	//cleanupCgi(clientFd);
+	cleanupCGI(it->second);
 	removePollFd(clientFd);
 	close(clientFd);
 	_clients.erase(it);
 }
 
-void Server::cleanupCgi(int clientFd)
+void	Server::removeClosedPollfds()
 {
-	std::map<int, Client>::iterator it = _clients.find(clientFd);
-	if (it == _clients.end())
-		return;
-	Client& client = it->second;
-	CGI& cgi = client.getCGI();
-	removeCgiPipe(cgi.getInputFd());
-	removeCgiPipe(cgi.getOutputFd());
-	if (cgi.getPid() > 0 && cgi.getExitStatus() == -1)
-	{
-		// Never wait for a running script inside the event loop, even during disconnect cleanup.
-		kill(cgi.getPid(), SIGKILL);
-		_cgiToReap.push_back(cgi.getPid());
-	}
-	cgi.reset();
+	// Dispatch is finished, so removing retired pipe slots can no longer skip an event.
+	_pollfds.erase(
+        std::remove_if(_pollfds.begin(), _pollfds.end(),
+            [](const pollfd& pfd) { return pfd.fd == -1; }),
+        _pollfds.end());
 }

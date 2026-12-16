@@ -2,7 +2,8 @@
 #include <cerrno>
 #include <cstdlib>
 #include <fcntl.h>
-#include <limits.h>
+#include <sys/stat.h>
+#include <csignal>
 
 
 CGI::CGI()
@@ -83,9 +84,15 @@ void CGI::setExitStatus(int status)
 	_exitStatus = status;
 }
 
+void CGI::setInheritedFds(const std::vector<int>& fds)
+{
+	_inheritedFds = fds;
+}
+
 void CGI::reset()
 {
 	// The server closes pipes and reaps the child before resetting this state.
+	_inheritedFds.clear();
 	_exitStatus = -1;
 	_pid = -1;
 	_inputFd = -1;
@@ -93,25 +100,38 @@ void CGI::reset()
 	_bodyOffset = 0;
 	_output.clear();
 }
+
+void	CGI::resetSignals()
+{
+	if (std::signal(SIGPIPE, SIG_DFL) == SIG_ERR
+		|| std::signal(SIGINT, SIG_DFL) == SIG_ERR
+		|| std::signal(SIGTERM, SIG_DFL) == SIG_ERR)
+	std::exit(126);
+}
+
 bool CGI::startChild(const Request& request, const LocationConfig& lc, const std::string& scriptPath, int inputPipe[2], int outputPipe[2])
 {
-	// Resolve both paths before changing to the script's directory.
-	char scriptBuffer[PATH_MAX];
-	char interpreterBuffer[PATH_MAX];
-	if (realpath(scriptPath.c_str(), scriptBuffer) == NULL
-		|| realpath(lc.cgi_path.c_str(), interpreterBuffer) == NULL)
+	// Check paths before chdir, while scriptPath still refers to the server directory.
+	struct stat info;
+	if (stat(scriptPath.c_str(), &info) == -1 || !S_ISREG(info.st_mode)
+		|| access(scriptPath.c_str(), R_OK) == -1)
 	{
-		Logger::systemError(Logger::ERROR, "CGI path resolution failed", errno);
-		_exit(127);
+		Logger::error("CGI script is not a readable file: " + scriptPath);
+		std::exit(127);
 	}
-	std::string script(scriptBuffer);
-	std::string interpreter(interpreterBuffer);
-	size_t slash = script.find_last_of('/');
-	std::string directory = script.substr(0, slash + 1);
+	std::string interpreter = lc.cgi_path;
+	std::string directory = ".";
+	std::string script = scriptPath;
+	size_t slash = scriptPath.find_last_of('/');
+	if (slash != std::string::npos)
+	{
+		directory = scriptPath.substr(0, slash + 1);
+		script = scriptPath.substr(slash + 1);
+	}
 
 	std::string scriptName = request.path;
 	if (!scriptName.empty() && scriptName[scriptName.size() - 1] == '/')
-		scriptName += script.substr(slash + 1);
+		scriptName += script;
 
 	std::vector<std::string> environment;
 	environment.push_back("GATEWAY_INTERFACE=CGI/1.1");
@@ -158,25 +178,29 @@ bool CGI::startChild(const Request& request, const LocationConfig& lc, const std
 		|| dup2(outputPipe[1], STDOUT_FILENO) == -1)
 	{
 		Logger::systemError(Logger::ERROR, "CGI dup2 failed", errno);
-		_exit(126);
+		std::exit(126);
 	}
-	// Do not let the script retain server sockets or other clients' pipes.
-	long maxFd = sysconf(_SC_OPEN_MAX);
-	if (maxFd == -1)
+	// These are the server's descriptors as they were immediately before fork.
+	for (size_t i = 0; i < _inheritedFds.size(); ++i)
 	{
-		Logger::error("CGI descriptor limit lookup failed");
-		_exit(126);
+		if (_inheritedFds[i] > STDERR_FILENO)
+			close(_inheritedFds[i]);
 	}
-	for (long fd = STDERR_FILENO + 1; fd < maxFd; ++fd)
-		close(static_cast<int>(fd));
+	for (size_t i = 0; i < 2; ++i)
+	{
+		if (inputPipe[i] > STDERR_FILENO)
+			close(inputPipe[i]);
+		if (outputPipe[i] > STDERR_FILENO)
+			close(outputPipe[i]);
+	}
 	if (chdir(directory.c_str()) == -1)
 	{
 		Logger::systemError(Logger::ERROR, "CGI chdir failed", errno);
-		_exit(126);
+		std::exit(126);
 	}
 	execve(interpreter.c_str(), args, &env[0]);
 	Logger::systemError(Logger::ERROR, "CGI execve failed", errno);
-	_exit(127);
+	std::exit(127);
 }
 bool CGI::start(const Request& request, const LocationConfig& lc, const std::string& scriptPath)
 {
@@ -185,9 +209,9 @@ bool CGI::start(const Request& request, const LocationConfig& lc, const std::str
 		Logger::error("CGI already started: clean up before starting again");
 		return false;
 	}
-	if (lc.cgi_path.empty() || scriptPath.empty())
+	if (lc.cgi_path.empty() || lc.cgi_path[0] != '/' || scriptPath.empty())
 	{
-		Logger::error("CGI requires an interpreter and a script path");
+		Logger::error("CGI requires an absolute interpreter path and a script path");
 		return false;
 	}
 	if (scriptPath.size() < 3 || scriptPath.compare(scriptPath.size() - 3, 3, ".py") != 0)
@@ -216,7 +240,6 @@ bool CGI::start(const Request& request, const LocationConfig& lc, const std::str
 	if (fcntl(inputPipe[1], F_SETFL, O_NONBLOCK) == -1
 		|| fcntl(outputPipe[0], F_SETFL, O_NONBLOCK) == -1)
 	{
-		Logger::systemError(Logger::ERROR, "CGI non-blocking setup failed", errno);
 		close(inputPipe[0]);
 		close(inputPipe[1]);
 		close(outputPipe[0]);
@@ -238,8 +261,9 @@ bool CGI::start(const Request& request, const LocationConfig& lc, const std::str
 
 	if (_pid == 0)
 	{
+		resetSignals();
 		startChild(request, lc, scriptPath, inputPipe, outputPipe);
-		_exit(127);
+		std::exit(127);
 	}
 
 	close(inputPipe[0]);

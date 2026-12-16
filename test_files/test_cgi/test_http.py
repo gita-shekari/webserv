@@ -110,14 +110,18 @@ sys.stdout.buffer.write(sys.stdin.buffer.read())
                 connection.request('GET', '/echo.py?reused=yes')
                 response = connection.getresponse()
                 assert (response.status, response.read()) == (200, b'GET reused=yes\n')
-                assert response.getheader('Connection') == 'close'
-                assert original_socket is not None and connection.sock is None
+                assert response.getheader('Connection') == 'keep-alive'
+                assert original_socket is not None and connection.sock is original_socket
+                connection.request('GET', '/echo.py?again=yes')
+                response = connection.getresponse()
+                assert (response.status, response.read()) == (200, b'GET again=yes\n')
+                assert connection.sock is original_socket
             finally:
                 connection.close()
 
             with socket.create_connection(('127.0.0.1', port), timeout=10) as client:
                 client.sendall(b'GET /index.html HTTP/1.1\r\nHost: localhost\r\n\r\n'
-                               b'GET /echo.py?pipelined=yes HTTP/1.1\r\nHost: localhost\r\n\r\n')
+                               b'GET /echo.py?pipelined=yes HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n')
                 chunks = []
                 while True:
                     chunk = client.recv(65536)

@@ -29,5 +29,6 @@ class ResponseBuilder
 		bool getSource(const std::string& path, std::string& content);
 		std::string getReasonPhrase(int statusCode);
 		std::string getContentType(const std::string& path);
-		
+
+		std::string escapeHtml(const std::string& path);
 };

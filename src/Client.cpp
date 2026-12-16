@@ -3,14 +3,14 @@
 #include <algorithm>
 #include <sys/stat.h>
 #include <dirent.h>
-
 Client::Client(int fd, size_t serverIndex)
 	: _fd(fd),
+	  _cgiPipesRegistered(false),
 	  _serverIndex(serverIndex),
 	  _writeOffSet(0),
 	  _lastActivity(std::chrono::steady_clock::now())
 {
-	std::cout << "A client is created fd: " << fd << std::endl;
+	Logger::debug("client created: fd=" + std::to_string(fd));
 }
 
 Client::~Client(void)
@@ -61,6 +61,15 @@ ClientState Client::getState() const
 {
 	return _state;
 }
+CGI& Client::getCGI()
+{
+	return _cgi;
+}
+
+const CGI& Client::getCGI() const
+{
+	return _cgi;
+}
 void Client::setState(ClientState st)
 {
 	_state = st;
@@ -85,6 +94,17 @@ void	Client::setIsMarkedForClose(void)
 {
 	_isMarkedForClose = true;
 }
+
+void Client::setCgiPipesRegistered(bool value)
+{
+	_cgiPipesRegistered = value;
+}
+
+bool Client::getCgiPipesRegistered() const
+{
+	return _cgiPipesRegistered;
+}
+
 
 bool Client::getPeerReadClosed() const
 {
@@ -113,7 +133,7 @@ ParseStatus	Client::parseReadBuffer(void)
 void	Client::matchLocation(const std::vector<LocationConfig>& locations)
 {
 	size_t	longestMatch = 0;
-	//TODO: make sure to check if there is no matching location
+	
 	for (size_t i = 0; i < locations.size(); ++i)
 	{
 		const std::string& locationPath = locations[i].path;
@@ -126,7 +146,7 @@ void	Client::matchLocation(const std::vector<LocationConfig>& locations)
 			continue;
 
 		bool validBoundary = (length == _request.path.size())
-							|| (locationPath == "/")
+							|| (locationPath[length - 1] == '/')
 							|| (_request.path[length] == '/');
 		if (!validBoundary)
 			continue;
@@ -136,19 +156,6 @@ void	Client::matchLocation(const std::vector<LocationConfig>& locations)
 			_locationIndex = i;
 		}
 	}
-}
-void Client::prepareResponseForSending()
-{
-	if (_closeAfterResponse)
-		_response.headers["Connection"] = "close";
-	_writeBuffer = _builder.serialize(_response);
-	_writeOffSet = 0;
-	_state = SENDING_RESPONSE;
-}
-
-void	Client::updateLastActivity(void)
-{
-	_lastActivity = std::chrono::steady_clock::now();
 }
 
 bool needToClose(const std::string& value)
@@ -170,13 +177,31 @@ bool needToClose(const std::string& value)
 	return false;
 }
 
+void Client::prepareResponseForSending()
+{
+	std::map<std::string, std::string>::const_iterator it = _request.headers.find("connection");
+	if ((it != _request.headers.end() && needToClose(it->second)) || _closeAfterResponse || _peerReadClosed)
+		_response.headers["connection"] = "close";
+	else
+		_response.headers["connection"] = "keep-alive";
+	// add all response builder to check the connection status
+	_writeBuffer = _builder.serialize(_response);
+	_writeOffSet = 0;
+	_state = SENDING_RESPONSE;
+}
+
+void	Client::updateLastActivity(void)
+{
+	_lastActivity = std::chrono::steady_clock::now();
+}
+
+
+
 bool	Client::resetClient()
 {
-	if (_closeAfterResponse)
-		return false;
-
 	std::map<std::string, std::string>::const_iterator it = _request.headers.find("connection");
-	if (it != _request.headers.end() && needToClose(it->second))
+	if ((it != _request.headers.end() && needToClose(it->second)) 
+		|| _peerReadClosed || _closeAfterResponse)
 		return false;
 
 	_readBuffer.erase(0, _parser.getConsumedBytes());
@@ -185,8 +210,8 @@ bool	Client::resetClient()
 	_locationIndex = static_cast<size_t>(-1);
 	_request.clear();
 	_parser.reset();
-	// no? _builder.clear()
 	_state = READ_REQ;
+	_cgiPipesRegistered = false;
 	return true;
 }
 
@@ -291,28 +316,7 @@ void Client::finishCGI(const ServerConfig& serverConfig)
 		response.body.clear();
 	else
 		response.headers["Content-Length"] = std::to_string(response.body.size());
-	response.headers["Connection"] = "close";
 	_response = response;
 	prepareResponseForSending();
 	_writeBuffer.insert(_writeBuffer.find("\r\n\r\n") + 2, headers);
-}
-
-CGI& Client::getCGI()
-{
-	return _cgi;
-}
-
-const CGI& Client::getCGI() const
-{
-	return _cgi;
-}
-
-void Client::setCgiPipesRegistered(bool value)
-{
-	_cgiPipesRegistered = value;
-}
-
-bool Client::getCgiPipesRegistered() const
-{
-	return _cgiPipesRegistered;
 }

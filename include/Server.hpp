@@ -30,11 +30,20 @@ class Server
 	public:
 		Server(const std::vector<ServerConfig>& config);
 		~Server();
-
+	
 		int		start();
 
 		//parse client request (is public for tests)
 		ParseStatus	parseClientRequest(Client& client);
+		void	registerCgiPipes(Client& client);
+
+		// Defer pipe removal so dispatch never invalidates poll vector indices.
+		void	removeCgiPipe(int fd);
+		// TODO:: Gita have this conflicting with cleanupCgi()
+		void	cleanupCGI(Client& client);
+		void	failCGI(Client& client, HttpStatus status);
+		void	checkCgiProcesses();
+		void	prepareClientResponse(Client& client);
 
 		//Server Signals
 		static void	installSignals();
@@ -51,7 +60,7 @@ class Server
 
 	private:
 		static const int	CLIENT_TIMEOUT_SEC = 30;
-		static const int CGI_TIMEOUT_SEC = 5;
+		static const int	CGI_TIMEOUT_SEC = 5; // Absolute deadline, even if output keeps arriving.
 		static const int	POLL_TIMEOUT_MS = 1000;
 		static const size_t	MAX_ACCEPTS_PER_EVENT = 32;
 
@@ -63,7 +72,9 @@ class Server
 		std::map<int, Client>						_clients;
 		std::map<int, int>							_pipeFds;
 
-		//prevent copying
+		// Reap killed children without blocking the event loop.
+		std::vector<pid_t> _cgiToReap;
+
 		Server(void);
 		Server(const Server&);
 		Server& operator=(const Server&);
@@ -71,12 +82,10 @@ class Server
 		//1. server lifecycle / event loop
 		void	runningLoop();
 		void 	handlePollCallError(int& eagainCount);
-		bool	setNonBlocking(int fd);
 		void	addPollFds(int fd, short events);
 		void	checkTimeouts(void);
 
 		//2. listening sockets
-		void	validateUniquePorts(void) const;
 		void	setListeningSockets(void);
 		int		createListeningSocket(const ServerConfig& config);
 		bool	isListeningFd(int fd) const;
@@ -96,20 +105,13 @@ class Server
 		void 	handleListeningEvent(short revents, int fd);
 		void	processClientRequest(pollfd& pfd, Client& client);
 
-		std::vector<pid_t> _cgiToReap;
-		void registerCgiPipes(Client& client);
-		void removeCgiPipe(int fd);
-		void failCGI(Client& client, HttpStatus status);
-		void checkCgiProcesses();
-		void prepareClientResponse(Client& client);
-
 		//5. resource cleanup
 		void	markForClose(int fd);
 		void	removeMarkedClients();
 		void	shutdown();
 		void	removePollFd(int fd);
 		void	closeClient(int clientFd);
-		void	cleanupCgi(int clientFd);
+		void	removeClosedPollfds();
 
 		//6. Server Signals
 		static void	handleStopSignal(int signal);

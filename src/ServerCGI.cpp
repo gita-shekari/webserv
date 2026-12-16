@@ -1,6 +1,8 @@
 #include "Server.hpp"
+#include <map>
 #include <csignal>
 #include <sys/wait.h>
+
 
 // Closing a pipe marks its slot unused. Erasing slots now would skip events in this poll batch.
 void Server::removeCgiPipe(int fd)
@@ -21,6 +23,20 @@ void Server::removeCgiPipe(int fd)
 	close(fd);
 }
 
+void Server::cleanupCGI(Client& client)
+{
+	CGI& cgi = client.getCGI();
+	removeCgiPipe(cgi.getInputFd());
+	removeCgiPipe(cgi.getOutputFd());
+	if (cgi.getPid() > 0 && cgi.getExitStatus() == -1)
+	{
+		// Never wait for a running script inside the event loop, even during disconnect cleanup.
+		kill(cgi.getPid(), SIGKILL);
+		_cgiToReap.push_back(cgi.getPid());
+	}
+	cgi.reset();
+}
+// only cgi is using it
 void Server::prepareClientResponse(Client& client)
 {
 	if (client.getState() == RESPONSE_READY)
@@ -30,16 +46,20 @@ void Server::prepareClientResponse(Client& client)
 	{
 		if (_pollfds[i].fd == client.getFd())
 		{
-			_pollfds[i].events = POLLOUT;
-			return;
+			_pollfds[i].events |= POLLOUT;
+			break;
+		}
+		if (_pollfds[i].fd == -client.getFd() - 1)
+		{
+			_pollfds[i].fd = client.getFd();
+			_pollfds[i].events |= POLLOUT;
 		}
 	}
-	addPollFds(client.getFd(), POLLOUT);
 }
 
 void Server::failCGI(Client& client, HttpStatus status)
 {
-	cleanupCgi(client.getFd());
+	cleanupCGI(client);
 	client.handleErrorResponse(_config[client.getServerIndex()], status);
 	prepareClientResponse(client);
 }
@@ -50,6 +70,12 @@ void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
 	if (client.getIsMarkedForClose() || client.getState() != CGI_RUNNING)
 		return;
 	CGI& cgi = client.getCGI();
+	// server side pipefd is closed. but still in pollfds. 
+	// log and cleanCGI, remove from pollfds.
+	/**
+	 * cgistdout -> piperead cannot read from cgi anymore. fd is closed.
+	 * cgistdin -> pipewrite cannot write to cgi anymore. fd is closed.
+	 */ 
 	if (revents & POLLNVAL)
 		return failCGI(client, BAD_GATEWAY);
 	if (pfd.fd == cgi.getInputFd())
@@ -69,14 +95,14 @@ void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
 		ssize_t size = write(cgi.getInputFd(), body.data() + cgi.getBodyOffset(), std::min(remaining, size_t(16384)));
 		if (size > 0)
 			cgi.setBodyOffset(cgi.getBodyOffset() + size);
-		else if (size == -1 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+		else if (size == -1)
 		{
-			if (errno != EPIPE)
-				return failCGI(client, BAD_GATEWAY);
+			// Stop feeding a script that no longer accepts input; still collect its response.
 			removeCgiPipe(cgi.getInputFd());
 			cgi.setInputFd(-1);
 			return;
 		}
+
 		if (cgi.getBodyOffset() == body.size())
 		{
 			// Python's stdin.read() needs EOF after the last body byte.
@@ -102,7 +128,7 @@ void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
 			removeCgiPipe(cgi.getOutputFd());
 			cgi.setOutputFd(-1);
 		}
-		else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+		else
 			failCGI(client, BAD_GATEWAY);
 	}
 }
@@ -110,19 +136,7 @@ void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
 void Server::registerCgiPipes(Client& client)
 {
 	CGI& cgi = client.getCGI();
-	if (client.getPeerReadClosed())
-	{
-		for (size_t i = 0; i < _pollfds.size(); ++i)
-		{
-			if (_pollfds[i].fd == client.getFd())
-			{
-				_pollfds[i].fd = -1;
-				_pollfds[i].events = 0;
-				break;
-			}
-		}
-	}
-	// Register each CGI job only once.
+	// Register the pipes only once for this CGI request.
 	client.setCgiPipesRegistered(true);
 	if (cgi.getInputFd() == -1 || cgi.getOutputFd() == -1)
 		return failCGI(client, INTERNAL_SERVER_ERR);
@@ -183,7 +197,7 @@ void Server::checkCgiProcesses()
 		if (cgi.getOutputFd() == -1 && cgi.getExitStatus() != -1)
 		{
 			client.finishCGI(_config[client.getServerIndex()]);
-			cleanupCgi(client.getFd());
+			cleanupCGI(client);
 			prepareClientResponse(client);
 			continue;
 		}

@@ -41,7 +41,7 @@ void	Server::acceptNewClient(int listenerFd)
 			return;
 		}
 
-		if (!setNonBlocking(clientFd))
+		if (!Utils::setNonBlocking(clientFd))
 		{
 			close(clientFd);
 			continue;
@@ -61,7 +61,7 @@ ParseStatus	Server::parseClientRequest(Client& client)
 {
 	// get server-level MaxBodySize as default value
 	const ServerConfig& serverConfig = _config[client.getServerIndex()];
-
+		
 	if (client.getEffectiveMaxBodySize() == static_cast<size_t>(-1))
 		client.setEffectiveMaxBodySize(serverConfig.client_max_body_size);
 
@@ -82,10 +82,7 @@ ParseStatus	Server::parseClientRequest(Client& client)
 	}
 	return status;
 }
-/** 1. Recv > 0: receive data and append to _readBuffer
- *  2. Recv = 0: at READ_REQ state mark to close fd; at other state: client close its sending end to the server, mark peerReadClose.
- *  3. Recv < 0: ECONNENTRESET | ETIMEDOUT | other deadful error mark to close fd; EAGAIN | EWOULDBLOCK | EINTER will be logged and move on to next step.
- */
+
 void	Server::receiveClientData(Client& client)
 {
 	char buffer[1024];
@@ -111,20 +108,8 @@ void	Server::receiveClientData(Client& client)
 	else
 	{
 		const int saveErr = errno;
-		if (saveErr == EAGAIN || saveErr == EWOULDBLOCK)
-			return ;
-		if (saveErr == ECONNRESET || saveErr == ETIMEDOUT)
-		{
-			markForClose(fd);
-			Logger::info("recv: client connection ended");
-		}
-		else if (saveErr == EINTR)
-			Logger::debug("recv interrupted; retry on the next event");
- 		else
-		{
-			Logger::systemError(Logger::ERROR, "recv failed", saveErr);
-			markForClose(fd);
-		}
+		Logger::systemError(Logger::ERROR, "recv failed", saveErr);
+		markForClose(fd);
 		return ;
 	}
 }
@@ -150,8 +135,6 @@ bool Server::sendClientData(Client& client)
 	if (bytesSent == -1)
 	{
 		int saveErr = errno;
-		if (saveErr == EAGAIN || saveErr == EWOULDBLOCK || saveErr == EINTR)
-			return false;
 		Logger::systemError(Logger::ERROR, "send failed", saveErr);
 		markForClose(fd);
 	}

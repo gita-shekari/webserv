@@ -1,5 +1,6 @@
 #include "Client.hpp"
 #include "RoutingUtils.hpp"
+#include "UriUtils.hpp"
 
 /**
  * @brief Checks whether a requested filesystem path can be handled by the server.
@@ -61,6 +62,17 @@ void Client::handleErrorResponse(const ServerConfig& sc, HttpStatus code)
 	_response = _builder.buildErrorResponse(static_cast<int>(_request.httpStatus), sc);
 	_state = RESPONSE_READY;
 }
+
+void Client::handleCGI(const ServerConfig& serverConfig, const LocationConfig& lc, const std::string& scriptPath)
+{
+	if (!_cgi.start(_request, lc, scriptPath))
+		return handleErrorResponse(serverConfig, INTERNAL_SERVER_ERR);
+
+	_cgiPipesRegistered = false;
+	_state = CGI_RUNNING;
+	Logger::debug("CGI started for script: " + scriptPath);
+}
+
 /**
  * @brief Checks whether an entry inside a directory is itself a directory.
  *
@@ -124,6 +136,18 @@ bool readDirectoryEntries(DIR* dir, const std::string& fullPath, std::vector<std
 		entries.push_back(name);
 	}
 	return true;
+}
+
+void Client::handleDirectoryOpenError(const ServerConfig& serverConfig)
+{
+	int saveErr = errno;
+
+	if (saveErr == EACCES || saveErr == ELOOP)
+		handleErrorResponse(serverConfig, FORBIDDEN);
+	else if (saveErr == ENOENT || saveErr == ENOTDIR)
+		handleErrorResponse(serverConfig, PAGE_NOT_FOUND);
+	else
+		handleErrorResponse(serverConfig, INTERNAL_SERVER_ERR);
 }
 
 /**
@@ -290,7 +314,7 @@ void Client::handleUpload(const ServerConfig& serverConfig, const LocationConfig
 	if (resourceUri.empty() || resourceUri[resourceUri.size() - 1] != '/')
 		resourceUri += '/';
 	resourceUri += name.str();
-	_response = _builder.buildCreatedResponse(resourceUri);
+	_response = _builder.buildCreatedResponse(UriUtils::percentEncoding(resourceUri));
 	_state = RESPONSE_READY;
 }
 /**
@@ -312,7 +336,7 @@ void Client::routingGet(const ServerConfig& sc, const LocationConfig& lc, std::s
 		if (!_request.path.empty() && _request.path[_request.path.size() - 1] != '/')
 		{
 			Logger::debug("GET directory missing trailing slash: redirecting with 301");
-			return handleRedirect(301, _request.path + '/');
+			return handleRedirect(301, UriUtils::percentEncoding(_request.path + '/'));
 		}
 		if (!lc.index.empty())
 		{
@@ -355,7 +379,7 @@ void Client::routingPost(const ServerConfig& sc, const LocationConfig& lc, std::
 		if (!_request.path.empty() && _request.path[_request.path.size() - 1] != '/')
 		{
 			Logger::debug("redirect post directory no /: code 307");
-			return handleRedirect(307, _request.path + '/');
+			return handleRedirect(307, UriUtils::percentEncoding(_request.path + '/'));
 		}
 		if (!lc.index.empty())
 		{
@@ -416,12 +440,25 @@ void Client::routing(const ServerConfig& serverConfig)
 	if (_request.httpStatus != REQ_OK)
 		return handleErrorResponse(serverConfig, _request.httpStatus);
 
+	if (_locationIndex == static_cast<size_t>(-1))
+		return handleErrorResponse(serverConfig, PAGE_NOT_FOUND);
+
 	const LocationConfig lc = serverConfig.locations[_locationIndex];
 	if (lc.has_redirect)
 		return handleRedirect(lc.redirect_code, lc.redirect_target);
 
 	if (!RoutingUtils::isMethodAllowed(lc, _request.method))
-		return handleErrorResponse(serverConfig, METHODE_NOT_ALLOWED);
+	{
+		std::string methods = "";
+		for (std::vector<std::string>::const_iterator it = lc.methods.begin(); it != lc.methods.end(); ++it)
+		{
+			methods += *it + " ";
+		}
+		handleErrorResponse(serverConfig, METHODE_NOT_ALLOWED);
+		_response.headers["Allow"] = methods;
+		return ;
+	}
+		
 
 	std::string fullPath = RoutingUtils::getCorrectFullPath(serverConfig, lc, _request.path);
 
@@ -433,15 +470,4 @@ void Client::routing(const ServerConfig& serverConfig)
 
 	if (_request.method == "DELETE")
 		return routingDelete(serverConfig, fullPath);
-}
-
-void Client::handleCGI(const ServerConfig& serverConfig, const LocationConfig& lc, const std::string& scriptPath)
-{
-	setCloseAfterResponse();
-	if (!_cgi.start(_request, lc, scriptPath))
-		return handleErrorResponse(serverConfig, INTERNAL_SERVER_ERR);
-
-	_cgiPipesRegistered = false;
-	_state = CGI_RUNNING;
-	Logger::debug("CGI started for script: " + scriptPath);
 }

@@ -38,12 +38,24 @@ void	Server::processClientRequest(pollfd& pfd, Client& client)
 	}
 	if (client.getState() == REQ_READY)
 	{
+		std::vector<int> inheritedFds;
+		for (std::map<int, size_t>::const_iterator it = _listeners.begin(); it != _listeners.end(); ++it)
+			inheritedFds.push_back(it->first);
+		for (std::map<int, Client>::const_iterator it = _clients.begin(); it != _clients.end(); ++it)
+			inheritedFds.push_back(it->first);
+		for (std::map<int, int>::const_iterator it = _pipeFds.begin(); it != _pipeFds.end(); ++it)
+			inheritedFds.push_back(it->first);
+		client.getCGI().setInheritedFds(inheritedFds);
 		client.routing(_config[client.getServerIndex()]);
 	}
-	if (client.getState() == CGI_RUNNING && !client.getCgiPipesRegistered())
+	if (client.getState() == CGI_RUNNING)
 	{
-		registerCgiPipes(client);
-		return; // Adding pipes can reallocate the poll vector.
+		// remove checking poll events on the client socket which is peerreadclosed during CGI runnning. Otherwise it might constantly checking for a POLLHUP or recv and consum cpu
+		if (client.getPeerReadClosed())
+			pfd.fd = -pfd.fd - 1;
+		if (!client.getCgiPipesRegistered())
+			registerCgiPipes(client);
+		return;
 	}
 	if (client.getState() == RESPONSE_READY)
 	{
@@ -54,7 +66,7 @@ void	Server::processClientRequest(pollfd& pfd, Client& client)
 
 void Server::handleListeningEvent(short revents, int fd)
 {
-	if (revents & (POLLNVAL | POLLERR))
+	if (revents & (POLLNVAL | POLLERR | POLLHUP))
 	{
 		std::string event;
 		if (revents & POLLNVAL)
@@ -74,52 +86,44 @@ void Server::handleClientEvent(pollfd& pfd, short& revents, Client& client)
 {
 	if (revents & (POLLNVAL | POLLERR))
 	{
+		if (revents & POLLNVAL)
+			Logger::error("poll returned POLLNVAL: invalid registered fd="
+			+ std::to_string(client.getFd()) + " action=close_client");
+		else
+			Logger::warning("client socket reported POLLERR: fd="
+			+ std::to_string(client.getFd()) + " action=close_client");
 		markForClose(client.getFd());
-		return;
+		return ;
 	}
 
-	// HUP can accompany unread request bytes or a client's write-side shutdown.
-	if ((revents & (POLLIN | POLLHUP)) && !client.getPeerReadClosed())
-		receiveClientData(client);
-	if (client.getIsMarkedForClose())
-		return ;
-	if (client.getPeerReadClosed())
-		pfd.events &= ~POLLIN;
-	// means during waiting for processing finished request and client close its sending to Server. Then we deregister POLLIN and no longer listening to this return event.
-
-	if ((revents & POLLOUT)
-		|| ((revents & POLLHUP) && client.getState() == SENDING_RESPONSE))
+	if (!client.getPeerReadClosed() 
+		&& revents & (POLLIN | POLLHUP))
 	{
-		if (client.getState() != SENDING_RESPONSE)
-		{
-			pfd.events &= ~POLLOUT;
-			Logger::error("POLLOUT received without a response to send");
-			return ;
-		}
+		receiveClientData(client); // receiving data and deal with EOF
+		if (client.getIsMarkedForClose())
+			return ; 
+		if (client.getPeerReadClosed())
+			pfd.events &= ~POLLIN;
+	}
 
+	// means during waiting for processing finished request and client close its sending to Server. Then we deregister POLLIN and no longer listening to this return event. 
+
+	if (client.getState() == SENDING_RESPONSE 
+		&& (revents & (POLLOUT | POLLHUP)))
+	{
 		if (!sendClientData(client))
 			return ; // continue the loop
 
 		pfd.events &= ~POLLOUT;
+
 		if (client.getIsMarkedForClose())
 			return ;
-		if (client.getPeerReadClosed())
-		{
-			markForClose(client.getFd());
-			return ;
-		}
+
 		if (!client.resetClient())
 		{
 			markForClose(client.getFd());
-			return ;
+			return ; 
 		}
-	}
-	if (client.getPeerReadClosed() && client.getState() == CGI_RUNNING)
-	{
-		// Retire a hung-up socket while CGI runs to avoid a busy poll loop.
-		// prepareClientResponse registers it again when output is ready.
-		pfd.fd = -1;
-		pfd.events = 0;
 	}
 	// process Client request: 1. parse, 2. routing, 3. prepare response.
 	processClientRequest(pfd, client);

@@ -1,10 +1,11 @@
 #include "Server.hpp"
 #include <fcntl.h> // for non blocking
-#include <algorithm>
 
 Server::Server(const std::vector<ServerConfig>& config)
 	: _isRunning(false), _config(config)
 {
+	// A CGI may close stdin early. Treat a failed pipe write as EPIPE, not server termination.
+	//TODO:: this funciton was in gita code .signal(SIGPIPE, SIG_IGN);
 	Logger::debug("server object created");
 }
 
@@ -53,7 +54,7 @@ void	Server::runningLoop(void)
 		}
 
 		eagainCount = 0;
-		// TODO: Delete at clean up code at the end: this if res > 0 is not necessory
+		// TODO: Delete at clean up code at the end: this (if res > 0) is not necessory
 		if (res > 0)
 		{
 			for (size_t i = 0; i < polledFdCount && !stopRequested(); i++)
@@ -61,7 +62,7 @@ void	Server::runningLoop(void)
 				short revents = _pollfds[i].revents;
 				int fd = _pollfds[i].fd;
 
-				if (fd == -1 || revents == 0)
+				if (revents == 0)
 					continue;
 
 				if (isListeningFd(fd))
@@ -77,19 +78,17 @@ void	Server::runningLoop(void)
 					continue;
 				}
 
-				// TODO: to be created
 				if (isCgiPipeFd(fd))
 				{
 					handleCgiPipeEvent(_pollfds[i], revents);
 					continue;
-				}
+				}				
 			}
 		}
 		checkCgiProcesses();
 		checkTimeouts();
 		removeMarkedClients();
-		_pollfds.erase(std::remove_if(_pollfds.begin(), _pollfds.end(),
-			[](const pollfd& pfd) { return pfd.fd == -1; }), _pollfds.end());
+		removeClosedPollfds(); // pollfd.fd == -1, because at clean up checkCgiProcess any failed or finshed cig pipes are being marked as -1 in pollfds batch. 
 	}
 	_isRunning = false;
 }
@@ -119,34 +118,6 @@ void	Server::handlePollCallError(int& eagainCount)
 	}
 	Logger::systemError(Logger::FATAL, "poll failed", saveErr);
 	throw ServerException();
-}
-
-bool	Server::setNonBlocking(int fd)
-{
-	int flags = fcntl(fd, F_GETFL, 0);
-
-	if (flags == -1)
-	{
-		const int	saveErr = errno;
-		Logger::systemError(
-			Logger::FATAL,
-			"fcntl F_GETFL failed",
-			saveErr
-		);
-		return false;
-	}
-
-	if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1)
-	{
-		const int	saveErr = errno;
-		Logger::systemError(
-			Logger::FATAL,
-			"fcntl F_SETFL O_NONBLOCK failed",
-			saveErr
-		);
-		return false;
-	}
-	return true;
 }
 
 void	Server::addPollFds(int fd, short events)
