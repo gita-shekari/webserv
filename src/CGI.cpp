@@ -6,6 +6,9 @@
 #include <csignal>
 
 
+/**
+ * @brief Initializes the child process and pipe values.
+ */
 CGI::CGI()
 	: _pid(-1),
 	  _inputFd(-1),
@@ -14,81 +17,129 @@ CGI::CGI()
 {
 }
 
+/**
+ * @brief Returns the CGI child process id.
+ */
 pid_t CGI::getPid() const
 {
 	return _pid;
 }
 
+/**
+ * @brief Returns the pipe used to send the request body to CGI.
+ */
 int CGI::getInputFd() const
 {
 	return _inputFd;
 }
 
+/**
+ * @brief Returns the pipe used to read the CGI output.
+ */
 int CGI::getOutputFd() const
 {
 	return _outputFd;
 }
 
+/**
+ * @brief Returns how many request body bytes have been sent.
+ */
 size_t CGI::getBodyOffset() const
 {
 	return _bodyOffset;
 }
 
+/**
+ * @brief Returns the collected CGI output.
+ */
 const std::string& CGI::getOutput() const
 {
 	return _output;
 }
 
+/**
+ * @brief Stores the CGI child process id.
+ */
 void CGI::setPid(pid_t pid)
 {
 	_pid = pid;
 }
 
+/**
+ * @brief Stores the CGI input pipe descriptor.
+ */
 void CGI::setInputFd(int fd)
 {
 	_inputFd = fd;
 }
 
+/**
+ * @brief Stores the CGI output pipe descriptor.
+ */
 void CGI::setOutputFd(int fd)
 {
 	_outputFd = fd;
 }
 
+/**
+ * @brief Updates how many request body bytes have been sent.
+ */
 void CGI::setBodyOffset(size_t offset)
 {
 	_bodyOffset = offset;
 }
 
+/**
+ * @brief Adds the received bytes to the CGI output.
+ */
 void CGI::appendOutput(const char* data, size_t size)
 {
 	_output.append(data, size);
 }
 
+/**
+ * @brief Clears the collected CGI output.
+ */
 void CGI::clearOutput()
 {
 	_output.clear();
 }
 
+/**
+ * @brief Returns when the CGI process was started.
+ */
 std::chrono::steady_clock::time_point CGI::getStartedAt() const
 {
 	return _startedAt;
 }
 
+/**
+ * @brief Returns the child status collected by waitpid.
+ */
 int CGI::getExitStatus() const
 {
 	return _exitStatus;
 }
 
+/**
+ * @brief Stores the child status collected by waitpid.
+ */
 void CGI::setExitStatus(int status)
 {
 	_exitStatus = status;
 }
 
+/**
+ * @brief Stores the server descriptors that the child must close.
+ */
 void CGI::setInheritedFds(const std::vector<int>& fds)
 {
 	_inheritedFds = fds;
 }
 
+/**
+ * @brief Clears CGI state after the server cleans up its resources.
+ */
 void CGI::reset()
 {
 	// The server closes pipes and reaps the child before resetting this state.
@@ -101,6 +152,9 @@ void CGI::reset()
 	_output.clear();
 }
 
+/**
+ * @brief Restores default signal handling in the child process.
+ */
 void	CGI::resetSignals()
 {
 	if (std::signal(SIGPIPE, SIG_DFL) == SIG_ERR
@@ -109,6 +163,9 @@ void	CGI::resetSignals()
 	std::exit(126);
 }
 
+/**
+ * @brief Prepares the environment and pipes, closes unused descriptors, and runs the script.
+ */
 bool CGI::startChild(const Request& request, const LocationConfig& lc, const std::string& scriptPath, int inputPipe[2], int outputPipe[2])
 {
 	// Check paths before chdir, while scriptPath still refers to the server directory.
@@ -202,6 +259,9 @@ bool CGI::startChild(const Request& request, const LocationConfig& lc, const std
 	Logger::systemError(Logger::ERROR, "CGI execve failed", errno);
 	std::exit(127);
 }
+/**
+ * @brief Creates the pipes, forks the child, and stores the parent pipe ends.
+ */
 bool CGI::start(const Request& request, const LocationConfig& lc, const std::string& scriptPath)
 {
 	if (_pid != -1 || _inputFd != -1 || _outputFd != -1)

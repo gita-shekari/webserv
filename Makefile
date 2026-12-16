@@ -5,7 +5,8 @@ CXXFLAGS = -Wall -Wextra -Werror -std=c++11
 INCLUDE = -Iinclude
 
 SRC := $(shell find src -type f -name '*.cpp')
-OBJ := $(SRC:.cpp=.o)
+OBJ_DIR := obj
+OBJ := $(patsubst src/%.cpp,$(OBJ_DIR)/%.o,$(SRC))
 
 TEST_DIR := test_files
 TEST_BIN_DIR := tests/bin
@@ -63,7 +64,8 @@ all: $(NAME)
 $(NAME): $(OBJ)
 	$(CXX) $(CXXFLAGS) $(OBJ) -o $@
 
-%.o: %.cpp $(wildcard include/*.hpp)
+$(OBJ_DIR)/%.o: src/%.cpp $(wildcard include/*.hpp)
+	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) $(INCLUDE) -c $< -o $@
 
 ## ---- Test binaries ---- ##
@@ -115,7 +117,7 @@ clean-tests:
 	rm -rf $(TEST_BIN_DIR)
 
 clean: clean-tests
-	rm -f $(OBJ)
+	rm -rf $(OBJ_DIR)
 
 fclean: clean
 	rm -f $(NAME)

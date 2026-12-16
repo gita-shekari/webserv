@@ -4,7 +4,9 @@
 #include <sys/wait.h>
 
 
-// Closing a pipe marks its slot unused. Erasing slots now would skip events in this poll batch.
+/**
+ * @brief Removes a CGI pipe from monitoring and closes it.
+ */
 void Server::removeCgiPipe(int fd)
 {
 	if (fd == -1)
@@ -23,6 +25,9 @@ void Server::removeCgiPipe(int fd)
 	close(fd);
 }
 
+/**
+ * @brief Closes CGI pipes, stops a running child, and resets its state.
+ */
 void Server::cleanupCGI(Client& client)
 {
 	CGI& cgi = client.getCGI();
@@ -36,7 +41,9 @@ void Server::cleanupCGI(Client& client)
 	}
 	cgi.reset();
 }
-// only cgi is using it
+/**
+ * @brief Prepares the response and enables writing to the client socket.
+ */
 void Server::prepareClientResponse(Client& client)
 {
 	if (client.getState() == RESPONSE_READY)
@@ -57,6 +64,9 @@ void Server::prepareClientResponse(Client& client)
 	}
 }
 
+/**
+ * @brief Cleans up CGI and prepares an error response.
+ */
 void Server::failCGI(Client& client, HttpStatus status)
 {
 	cleanupCGI(client);
@@ -64,6 +74,9 @@ void Server::failCGI(Client& client, HttpStatus status)
 	prepareClientResponse(client);
 }
 
+/**
+ * @brief Sends request body bytes or collects CGI output when a pipe is ready.
+ */
 void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
 {
 	Client& client = getBelongedClient(pfd.fd);
@@ -133,6 +146,9 @@ void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
 	}
 }
 
+/**
+ * @brief Adds CGI pipes to poll and closes the input pipe for an empty body.
+ */
 void Server::registerCgiPipes(Client& client)
 {
 	CGI& cgi = client.getCGI();
@@ -156,6 +172,9 @@ void Server::registerCgiPipes(Client& client)
 	addPollFds(cgi.getOutputFd(), POLLIN);
 }
 
+/**
+ * @brief Checks child exit status, finishes responses, and stops timed-out scripts.
+ */
 void Server::checkCgiProcesses()
 {
 	// Retry reaping killed processes on subsequent iterations, without blocking other requests.
