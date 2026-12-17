@@ -65,10 +65,6 @@ CGI& Client::getCGI()
 	return _cgi;
 }
 
-const CGI& Client::getCGI() const
-{
-	return _cgi;
-}
 void Client::setState(ClientState st)
 {
 	_state = st;
