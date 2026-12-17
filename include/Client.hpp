@@ -61,9 +61,7 @@ class Client
 		ClientState getState() const;
 		bool		getPeerReadClosed() const;
 		bool				getCgiPipesRegistered() const;
-		//TODO: which one to keep?
 		CGI&				getCGI();
-		//const CGI&			getCGI() const;
 
 		// Avoid copying a large POST body on each writable pipe event.
 		const std::string& getRequestBody() const;

@@ -159,10 +159,9 @@ void	Client::matchLocation(const std::vector<LocationConfig>& locations)
 }
 void Client::prepareResponseForSending()
 {
-	// CGI currently serves one request per connection, including timeout/error responses.
-	// TODO: why?
-	if (_cgiPipesRegistered)
-		_response.headers["Connection"] = "close";
+	if (_closeAfterResponse)
+		_response.headers["Connections"] = "close";
+	// add all response builder to check the connection status
 	_writeBuffer = _builder.serialize(_response);
 	_writeOffSet = 0;
 	_state = SENDING_RESPONSE;
@@ -207,8 +206,8 @@ bool	Client::resetClient()
 	_locationIndex = static_cast<size_t>(-1);
 	_request.clear();
 	_parser.reset();
-	// no? _builder.clear()
 	_state = READ_REQ;
+	_cgiPipesRegistered = false;
 	return true;
 }
 
@@ -217,6 +216,7 @@ const std::string& Client::getRequestBody() const
 	return _request.body;
 }
 
+// TODO: seperate the response to build response.
 void Client::finishCGI(const ServerConfig& serverConfig)
 {
 	// CGI headers may use CRLF or LF. A missing/oversized header block is a bad gateway response.
@@ -313,7 +313,12 @@ void Client::finishCGI(const ServerConfig& serverConfig)
 		response.body.clear();
 	else
 		response.headers["Content-Length"] = std::to_string(response.body.size());
-	response.headers["Connection"] = "close";
+
+	std::map<std::string, std::string>::const_iterator it = _request.headers.find("connection");
+	if ((it != _request.headers.end() && needToClose(it->second)) || _closeAfterResponse)
+		response.headers["Connection"] = "close";
+	else
+		response.headers["Connection"] = "keep-alive";
 	_response = response;
 	prepareResponseForSending();
 	_writeBuffer.insert(_writeBuffer.find("\r\n\r\n") + 2, headers);

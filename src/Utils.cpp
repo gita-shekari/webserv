@@ -81,7 +81,7 @@ bool	Utils::parseIPv4(const std::string& text, struct in_addr& address)
 
 	for (size_t section = 0; section < 4; ++section)
 	{
-		if (i > text.size())
+		if (i >= text.size())
 			return false;
 		if (text[i] == '0'
 			&& i + 1 < text.size()

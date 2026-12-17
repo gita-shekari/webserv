@@ -160,8 +160,7 @@ int main(int argc, char **argv)
 		}
 
 		Server server(configs);
-		server.start();
-		return 0;
+		return server.start();
 	}
 	catch (const Server::ServerException&)
 	{

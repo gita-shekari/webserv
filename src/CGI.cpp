@@ -227,10 +227,9 @@ bool CGI::start(const Request& request, const LocationConfig& lc, const std::str
 	if (!Utils::setNonBlocking(inputPipe[1]) || 
 		!Utils::setNonBlocking(outputPipe[0]) ||
 		!Utils::setCloseExec(inputPipe[0]) ||
-		!Utils::setCloseExec(inputPipe[1] ||
+		!Utils::setCloseExec(inputPipe[1]) ||
 		!Utils::setCloseExec(outputPipe[0]) || 
 		!Utils::setCloseExec(outputPipe[1]))
-		)
 	{
 		close(inputPipe[0]);
 		close(inputPipe[1]);

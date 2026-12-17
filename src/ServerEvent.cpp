@@ -56,7 +56,7 @@ void	Server::processClientRequest(pollfd& pfd, Client& client)
 
 void Server::handleListeningEvent(short revents, int fd)
 {
-	if (revents & (POLLNVAL | POLLERR))
+	if (revents & (POLLNVAL | POLLERR | POLLHUP))
 	{
 		std::string event;
 		if (revents & POLLNVAL)
@@ -64,7 +64,7 @@ void Server::handleListeningEvent(short revents, int fd)
 		else if (revents & POLLERR)
 			event = "POLLERR";
 		else
-			event = "POLLHUP";
+			event = "POLLHUP"; 
 		Logger::fatal("listening socket reported at poll() as " + event + ".\n");
 		throw ServerException();
 	}
@@ -110,19 +110,10 @@ void Server::handleClientEvent(pollfd& pfd, short& revents, Client& client)
 			return ; // continue the loop
 
 		pfd.events &= ~POLLOUT;
-		/////// TODO: gita add this
-		// CGI responses use Connection: close; close only after the full buffer is sent.
-		if (client.getCgiPipesRegistered())
-			markForClose(client.getFd());
 
-		///////
 		if (client.getIsMarkedForClose())
 			return ;
-		if (client.getPeerReadClosed())
-		{
-			markForClose(client.getFd());
-			return ;
-		}
+
 		if (!client.resetClient())
 		{
 			markForClose(client.getFd());
