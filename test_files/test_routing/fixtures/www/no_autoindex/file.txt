@@ -1,1 +1,0 @@
-The directory exists, but a location with no index and autoindex off should return 403.

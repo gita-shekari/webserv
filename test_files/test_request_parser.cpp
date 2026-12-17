@@ -669,4 +669,3 @@ int main()
 
 	return tests.finish();
 }
-

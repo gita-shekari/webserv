@@ -66,10 +66,10 @@ CGI& Client::getCGI()
 	return _cgi;
 }
 
-//const CGI& Client::getCGI() const
-//{
-//	return _cgi;
-//}
+const CGI& Client::getCGI() const
+{
+	return _cgi;
+}
 void Client::setState(ClientState st)
 {
 	_state = st;
@@ -157,20 +157,6 @@ void	Client::matchLocation(const std::vector<LocationConfig>& locations)
 		}
 	}
 }
-void Client::prepareResponseForSending()
-{
-	if (_closeAfterResponse)
-		_response.headers["Connections"] = "close";
-	// add all response builder to check the connection status
-	_writeBuffer = _builder.serialize(_response);
-	_writeOffSet = 0;
-	_state = SENDING_RESPONSE;
-}
-
-void	Client::updateLastActivity(void)
-{
-	_lastActivity = std::chrono::steady_clock::now();
-}
 
 bool needToClose(const std::string& value)
 {
@@ -191,13 +177,31 @@ bool needToClose(const std::string& value)
 	return false;
 }
 
+void Client::prepareResponseForSending()
+{
+	std::map<std::string, std::string>::const_iterator it = _request.headers.find("connection");
+	if ((it != _request.headers.end() && needToClose(it->second)) || _closeAfterResponse || _peerReadClosed)
+		_response.headers["connection"] = "close";
+	else
+		_response.headers["connection"] = "keep-alive";
+	// add all response builder to check the connection status
+	_writeBuffer = _builder.serialize(_response);
+	_writeOffSet = 0;
+	_state = SENDING_RESPONSE;
+}
+
+void	Client::updateLastActivity(void)
+{
+	_lastActivity = std::chrono::steady_clock::now();
+}
+
+
+
 bool	Client::resetClient()
 {
-	if (_closeAfterResponse)
-		return false;
-
 	std::map<std::string, std::string>::const_iterator it = _request.headers.find("connection");
-	if (it != _request.headers.end() && needToClose(it->second))
+	if ((it != _request.headers.end() && needToClose(it->second)) 
+		|| _peerReadClosed || _closeAfterResponse)
 		return false;
 
 	_readBuffer.erase(0, _parser.getConsumedBytes());
@@ -216,7 +220,9 @@ const std::string& Client::getRequestBody() const
 	return _request.body;
 }
 
-// TODO: seperate the response to build response.
+/**
+ * @brief Parses CGI headers and body, then prepares the HTTP response.
+ */
 void Client::finishCGI(const ServerConfig& serverConfig)
 {
 	// CGI headers may use CRLF or LF. A missing/oversized header block is a bad gateway response.
@@ -313,12 +319,6 @@ void Client::finishCGI(const ServerConfig& serverConfig)
 		response.body.clear();
 	else
 		response.headers["Content-Length"] = std::to_string(response.body.size());
-
-	std::map<std::string, std::string>::const_iterator it = _request.headers.find("connection");
-	if ((it != _request.headers.end() && needToClose(it->second)) || _closeAfterResponse)
-		response.headers["Connection"] = "close";
-	else
-		response.headers["Connection"] = "keep-alive";
 	_response = response;
 	prepareResponseForSending();
 	_writeBuffer.insert(_writeBuffer.find("\r\n\r\n") + 2, headers);

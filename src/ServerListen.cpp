@@ -51,7 +51,7 @@ int		Server::createListeningSocket(const ServerConfig& config)
 		throw ServerException();
 	}
 
-	if (!Utils::setNonBlocking(fd) || !Utils::setCloseExec(fd))
+	if (!Utils::setNonBlocking(fd))
 	{
 		close(fd);
 		throw ServerException();

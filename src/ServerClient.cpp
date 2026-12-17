@@ -41,7 +41,7 @@ void	Server::acceptNewClient(int listenerFd)
 			return;
 		}
 
-		if (!Utils::setNonBlocking(clientFd) || !Utils::setCloseExec(clientFd))
+		if (!Utils::setNonBlocking(clientFd))
 		{
 			close(clientFd);
 			continue;
@@ -138,8 +138,6 @@ bool Server::sendClientData(Client& client)
 	if (bytesSent == -1)
 	{
 		int saveErr = errno;
-		if (saveErr == EAGAIN || saveErr == EWOULDBLOCK || saveErr == EINTR)
-			return false;
 		Logger::systemError(Logger::ERROR, "send failed", saveErr);
 		markForClose(fd);
 	}

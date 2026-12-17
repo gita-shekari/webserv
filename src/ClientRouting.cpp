@@ -1,6 +1,7 @@
 #include "Client.hpp"
 #include "RoutingUtils.hpp"
 #include "UriUtils.hpp"
+#include <fcntl.h>
 
 /**
  * @brief Checks whether a requested filesystem path can be handled by the server.
@@ -63,6 +64,9 @@ void Client::handleErrorResponse(const ServerConfig& sc, HttpStatus code)
 	_state = RESPONSE_READY;
 }
 
+/**
+ * @brief Starts CGI for the requested script and updates the client state.
+ */
 void Client::handleCGI(const ServerConfig& serverConfig, const LocationConfig& lc, const std::string& scriptPath)
 {
 	if (!_cgi.start(_request, lc, scriptPath))
@@ -253,21 +257,37 @@ void Client::handleDelete(const ServerConfig& serverConfig, const std::string& f
 
 }
 /**
- * @brief POST body
-   ↓
-handleUpload()
-   ↓
-create unique filename
-   ↓
-open www/uploads/filename
-   ↓
-write body
-   ↓
-success -> 201
-failure -> 403 or 500
- *
- * @param serverConfig
- * @param lc
+ * @brief Creates a new upload file, adding a number if the filename already exists.
+ */
+static int openUploadFile(const std::string& dir, std::string& filename)
+{
+	std::string base = filename;
+	std::string extension;
+	size_t dot = filename.find_last_of('.');
+	if (dot != std::string::npos && dot != 0)
+	{
+		base = filename.substr(0, dot);
+		extension = filename.substr(dot);
+	}
+
+	unsigned long number = 1;
+	while (true)
+	{
+		// O_EXCL creates a new file only; it never replaces an existing entry.
+		int fd = open((dir + filename).c_str(), O_WRONLY | O_CREAT | O_EXCL, 0666);
+		if (fd != -1)
+			return fd;
+		if (errno != EEXIST)
+			return -1;
+		std::ostringstream name;
+		name << base << "_" << number << extension;
+		filename = name.str();
+		++number;
+	}
+}
+
+/**
+ * @brief Chooses a filename, saves the request body, and returns the created file location.
  */
 void Client::handleUpload(const ServerConfig& serverConfig, const LocationConfig& lc)
 {
@@ -280,40 +300,58 @@ void Client::handleUpload(const ServerConfig& serverConfig, const LocationConfig
 
 	std::ostringstream name;
 	name << "upload_" << time(NULL) << "_" << counter++;
-	std::string target = dir + name.str();
-	std::ofstream out(target.c_str(), std::ios::out | std::ios::binary);
-	if (!out.is_open())
+	std::string filename = name.str();
+	std::map<std::string, std::string>::const_iterator header = _request.headers.find("x-filename");
+	if (header != _request.headers.end())
 	{
-		const int saveErr = errno;
+		if (!UriUtils::percentDecode(header->second, filename) || filename.empty() || filename == "." || filename == "..")
+			return handleErrorResponse(serverConfig, BAD_REQ);
+		for (size_t i = 0; i < filename.size(); ++i)
+		{
+			unsigned char c = static_cast<unsigned char>(filename[i]);
+			if (c < 32 || c == 127 || c == '/' || c == '\\')
+				return handleErrorResponse(serverConfig, BAD_REQ);
+		}
+	}
+	int fd = openUploadFile(dir, filename);
+	const int saveErr = errno;
+	std::string target = dir + filename;
+	if (fd == -1)
+	{
 		Logger::error("upload failed to open target: path=" + target + ", error=" + std::string(std::strerror(saveErr)));
-		if (saveErr == EACCES)
+		if (saveErr == ENAMETOOLONG)
+			_request.httpStatus = BAD_REQ;
+		else if (saveErr == EACCES)
 			_request.httpStatus = FORBIDDEN;
 		else
 			_request.httpStatus = INTERNAL_SERVER_ERR;
 		handleErrorResponse(serverConfig, _request.httpStatus);
 		return;
 	}
-	out.write(_request.body.c_str(), _request.body.size());
-	if (!out.good())
+	size_t written = 0;
+	while (written < _request.body.size())
 	{
-		Logger::error("upload failed while writing: path=" + target);
-		out.close();
-		handleErrorResponse(serverConfig, INTERNAL_SERVER_ERR);
-		return;
+		ssize_t size = write(fd, _request.body.data() + written, _request.body.size() - written);
+		if (size <= 0)
+		{
+			Logger::error("upload failed while writing: path=" + target);
+			close(fd);
+			unlink(target.c_str());
+			return handleErrorResponse(serverConfig, INTERNAL_SERVER_ERR);
+		}
+		written += size;
 	}
-	out.close();
-	if (out.fail())
+	if (close(fd) == -1)
 	{
 		Logger::error("upload failed while closing: path=" + target);
 		unlink(target.c_str());
 		return handleErrorResponse(serverConfig, INTERNAL_SERVER_ERR);
 	}
-
 	Logger::debug("upload successful: path=" + target + ", bytes=" + std::to_string(_request.body.size()));
 	std::string resourceUri = lc.path;
 	if (resourceUri.empty() || resourceUri[resourceUri.size() - 1] != '/')
 		resourceUri += '/';
-	resourceUri += name.str();
+	resourceUri += filename;
 	_response = _builder.buildCreatedResponse(UriUtils::percentEncoding(resourceUri));
 	_state = RESPONSE_READY;
 }
@@ -448,7 +486,17 @@ void Client::routing(const ServerConfig& serverConfig)
 		return handleRedirect(lc.redirect_code, lc.redirect_target);
 
 	if (!RoutingUtils::isMethodAllowed(lc, _request.method))
-		return handleErrorResponse(serverConfig, METHODE_NOT_ALLOWED);
+	{
+		std::string methods = "";
+		for (std::vector<std::string>::const_iterator it = lc.methods.begin(); it != lc.methods.end(); ++it)
+		{
+			methods += *it + " ";
+		}
+		handleErrorResponse(serverConfig, METHODE_NOT_ALLOWED);
+		_response.headers["Allow"] = methods;
+		return ;
+	}
+		
 
 	std::string fullPath = RoutingUtils::getCorrectFullPath(serverConfig, lc, _request.path);
 

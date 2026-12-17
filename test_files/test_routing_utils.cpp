@@ -236,7 +236,7 @@ int main()
 	testJoinPath(tests);
 	testGetCorrectFullPath(tests);
 	testIsCGI(tests);
-	
+
 	// CI use this to check whether it is success or fail.
 	return tests.finish();
 }

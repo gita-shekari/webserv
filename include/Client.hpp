@@ -62,6 +62,7 @@ class Client
 		bool		getPeerReadClosed() const;
 		bool				getCgiPipesRegistered() const;
 		CGI&				getCGI();
+		const CGI&		getCGI() const;
 
 		// Avoid copying a large POST body on each writable pipe event.
 		const std::string& getRequestBody() const;
@@ -106,7 +107,7 @@ class Client
 
 	private:
 		int				_fd = -1;
-		bool			_cgiPipesRegistered;
+		bool			_cgiPipesRegistered = false;
 		size_t			_serverIndex;
 		size_t			_locationIndex = static_cast<size_t>(-1);
 		bool			_isMarkedForClose = false;

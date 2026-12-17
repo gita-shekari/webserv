@@ -194,7 +194,7 @@
             </li>
         </ul>
 
-        <form action="/cgi-bin/post_test.py" method="POST">
+        <form action="/cgi-bin/test.py" method="POST">
             <label>
                 Message:
                 <input type="text" name="message" value="Hello from Webserv">
@@ -206,8 +206,8 @@
         </form>
 
         <p>
-            If CGI is still not implemented, expected:
-            <code>501 Not Implemented</code>
+            Expected: <code>200 OK</code> with the request method, query string,
+            and submitted body displayed by the Python script.
         </p>
     </div>
 
@@ -250,12 +250,14 @@ async function sendFile(inputId)
         const response = await fetch("/upload/", {
             method: "POST",
             headers: {
-                "Content-Type": file.type || "application/octet-stream"
+                "Content-Type": file.type || "application/octet-stream",
+                "X-Filename": encodeURIComponent(file.name)
             },
             body: file
         });
 
-        alert("Response: " + response.status + " " + response.statusText);
+        alert("Response: " + response.status + " " + response.statusText
+            + (response.headers.get("Location") ? "\nSaved as: " + decodeURIComponent(response.headers.get("Location")) : ""));
     }
     catch (error)
     {

@@ -142,7 +142,6 @@ Response ResponseBuilder::buildNoContentResponse()
 	response.statusCode = 204;
 	response.reasonPhrase = getReasonPhrase(204);
 	response.body.clear();
-	response.headers["Content-Length"] = "0";
 	return response;
 }
 Response ResponseBuilder::buildCreatedResponse(const std::string& location)

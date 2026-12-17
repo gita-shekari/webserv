@@ -5,7 +5,8 @@ CXXFLAGS = -Wall -Wextra -Werror -std=c++11
 INCLUDE = -Iinclude
 
 SRC := $(shell find src -type f -name '*.cpp')
-OBJ := $(SRC:.cpp=.o)
+OBJ_DIR := obj
+OBJ := $(patsubst src/%.cpp,$(OBJ_DIR)/%.o,$(SRC))
 
 TEST_DIR := test_files
 TEST_BIN_DIR := tests/bin
@@ -54,12 +55,17 @@ COMPONENT_BODY_LIMITS_SRC := \
 
 ## ---- Build ---- ##
 
+COMPO_TEST_BIN := \
+	$(COMPONENT_ROUTING_BIN)
+
+## ---- Targets ---- ##
 all: $(NAME)
 
 $(NAME): $(OBJ)
 	$(CXX) $(CXXFLAGS) $(OBJ) -o $@
 
-%.o: %.cpp $(wildcard include/*.hpp)
+$(OBJ_DIR)/%.o: src/%.cpp $(wildcard include/*.hpp)
+	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) $(INCLUDE) -c $< -o $@
 
 ## ---- Test binaries ---- ##
@@ -95,7 +101,6 @@ test-request-parser: $(UNIT_REQUEST_PARSER_BIN)
 
 test-component-routing: $(COMPONENT_ROUTING_BIN)
 	./$(COMPONENT_ROUTING_BIN)
-
 test-body-limits: $(COMPONENT_BODY_LIMITS_BIN)
 	./$(COMPONENT_BODY_LIMITS_BIN) $(TEST_DIR)/fixtures/body_limits.conf
 
@@ -103,17 +108,16 @@ test-body-limits: $(COMPONENT_BODY_LIMITS_BIN)
 
 test-unit: test-routing-utils test-uri-utils test-request-parser
 
-test-component: test-component-routing test-body-limits
+test-component: test-component-routing test-body-limits test-cgi
 
+#### ADD OTHER LAYER OF TEST ####
 test: test-unit test-component
-
-## ---- Cleanup ---- ##
 
 clean-tests:
 	rm -rf $(TEST_BIN_DIR)
 
 clean: clean-tests
-	rm -f $(OBJ)
+	rm -rf $(OBJ_DIR)
 
 fclean: clean
 	rm -f $(NAME)
@@ -121,7 +125,13 @@ fclean: clean
 re: fclean
 	$(MAKE) all
 
-.PHONY: all clean fclean re clean-tests \
-	test test-unit test-component \
-	test-routing-utils test-uri-utils test-request-parser \
-	test-component-routing test-body-limits
+.PHONY: all clean fclean re test test-unit test-routing-utils test-uri-utils test-request-parser clean-tests test-component test-component-routing test-body-limits
+
+# HTTP integration tests open local sockets.
+test-cgi:
+	sh $(TEST_DIR)/test_cgi/run.sh
+
+test-cgi-http: $(NAME)
+	python3 $(TEST_DIR)/test_cgi/test_http.py
+
+.PHONY: test-cgi test-cgi-http
