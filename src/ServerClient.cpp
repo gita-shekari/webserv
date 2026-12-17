@@ -111,7 +111,8 @@ void	Server::receiveClientData(Client& client)
 	}
 	else
 	{
-		Logger::systemError(Logger::ERROR, "recv failed", errno);
+		int saveErr = errno;
+		Logger::systemError(Logger::ERROR, "recv failed", saveErr);
 		markForClose(fd);
 		return ;
 	}
@@ -134,6 +135,11 @@ bool Server::sendClientData(Client& client)
 		if (static_cast<size_t>(client.getWriteOffSet()) == buffer.size())
 			return true;
 		return false;
+	}
+	if (bytesSent == 0)
+	{
+		Logger::error("send returned zero unexpectedly");
+		markForClose(fd);
 	}
 	if (bytesSent == -1)
 	{

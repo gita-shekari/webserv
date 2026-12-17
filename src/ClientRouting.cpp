@@ -2,6 +2,7 @@
 #include "RoutingUtils.hpp"
 #include "UriUtils.hpp"
 #include <fcntl.h>
+#include <cstdio>
 
 /**
  * @brief Checks whether a requested filesystem path can be handled by the server.
@@ -237,7 +238,7 @@ void Client::handleRedirect(int code, const std::string& redirURI)
  */
 void Client::handleDelete(const ServerConfig& serverConfig, const std::string& filePath)
 {
-	if (unlink(filePath.c_str()) == -1)
+	if (std::remove(filePath.c_str()) == 0)
 	{
 		const int saveErr = errno;
 		Logger::error("delete failed: path=" + filePath + ", errno=" + std::to_string(saveErr));
@@ -336,7 +337,7 @@ void Client::handleUpload(const ServerConfig& serverConfig, const LocationConfig
 		{
 			Logger::error("upload failed while writing: path=" + target);
 			close(fd);
-			unlink(target.c_str());
+			std::remove(target.c_str());
 			return handleErrorResponse(serverConfig, INTERNAL_SERVER_ERR);
 		}
 		written += size;
@@ -344,7 +345,7 @@ void Client::handleUpload(const ServerConfig& serverConfig, const LocationConfig
 	if (close(fd) == -1)
 	{
 		Logger::error("upload failed while closing: path=" + target);
-		unlink(target.c_str());
+		std::remove(target.c_str());
 		return handleErrorResponse(serverConfig, INTERNAL_SERVER_ERR);
 	}
 	Logger::debug("upload successful: path=" + target + ", bytes=" + std::to_string(_request.body.size()));
@@ -478,6 +479,9 @@ void Client::routing(const ServerConfig& serverConfig)
 	if (_request.httpStatus != REQ_OK)
 		return handleErrorResponse(serverConfig, _request.httpStatus);
 
+	if (_request.method != "GET" && _request.method != "POST" && _request.method != "DELETE")
+		return handleErrorResponse(serverConfig, NOT_IMPLEMENTED);
+
 	if (_locationIndex == static_cast<size_t>(-1))
 		return handleErrorResponse(serverConfig, PAGE_NOT_FOUND);
 
@@ -487,12 +491,14 @@ void Client::routing(const ServerConfig& serverConfig)
 
 	if (!RoutingUtils::isMethodAllowed(lc, _request.method))
 	{
-		std::string methods = "";
+		std::string methods;
 		for (std::vector<std::string>::const_iterator it = lc.methods.begin(); it != lc.methods.end(); ++it)
 		{
-			methods += *it + " ";
+			if (!methods.empty())
+				methods += ", ";
+			methods += *it;
 		}
-		handleErrorResponse(serverConfig, METHODE_NOT_ALLOWED);
+		handleErrorResponse(serverConfig, METHOD_NOT_ALLOWED);
 		_response.headers["Allow"] = methods;
 		return ;
 	}

@@ -108,6 +108,11 @@ void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
 		ssize_t size = write(cgi.getInputFd(), body.data() + cgi.getBodyOffset(), std::min(remaining, size_t(16384)));
 		if (size > 0)
 			cgi.setBodyOffset(cgi.getBodyOffset() + size);
+		else if (size == 0)
+		{
+			Logger::error("CGI write returned zero unexpectedly");
+			return failCGI(client, BAD_GATEWAY);
+		}
 		else if (size == -1)
 		{
 			// Stop feeding a script that no longer accepts input; still collect its response.
@@ -124,25 +129,39 @@ void Server::handleCgiPipeEvent(pollfd& pfd, short& revents)
 		}
 		return;
 	}
-	if (revents & (POLLIN | POLLHUP | POLLERR))
+
+	if (revents & POLLERR)
+		return failCGI(client, BAD_GATEWAY);
+
+	if (revents & POLLIN)
 	{
 		// HUP can arrive together with unread bytes. Drain output before treating it as EOF.
 		char buffer[16384];
 		ssize_t size = read(cgi.getOutputFd(), buffer, sizeof(buffer));
+
+		if (size == -1)
+			return failCGI(client, BAD_GATEWAY);
+		
 		if (size > 0)
 		{
 			// Bound buffered output so a runaway script cannot consume unlimited server memory.
 			if (cgi.getOutput().size() + size > 10 * 1024 * 1024)
 				return failCGI(client, BAD_GATEWAY);
 			cgi.appendOutput(buffer, size);
+			return;
 		}
 		else if (size == 0)
 		{
 			removeCgiPipe(cgi.getOutputFd());
 			cgi.setOutputFd(-1);
+			return;
 		}
-		else
-			failCGI(client, BAD_GATEWAY);
+	}
+	else if (revents & POLLHUP)
+	{
+		removeCgiPipe(cgi.getOutputFd());
+		cgi.setOutputFd(-1);
+		return;
 	}
 }
 
