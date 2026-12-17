@@ -201,7 +201,24 @@ static void buildCgiEnvironment(const Request& request, const std::string& scrip
 }
 
 /**
- * @brief Prepares the environment and pipes, closes unused descriptors, and runs the script.
+ * @brief Connects the CGI pipes to stdin and stdout, then closes the original ends.
+ */
+static bool setupChildPipes(const int inputPipe[2], const int outputPipe[2])
+{
+	if (dup2(inputPipe[0], STDIN_FILENO) == -1 || dup2(outputPipe[1], STDOUT_FILENO) == -1)
+		return false;
+	for (size_t i = 0; i < 2; ++i)
+	{
+		if (inputPipe[i] > STDERR_FILENO)
+			close(inputPipe[i]);
+		if (outputPipe[i] > STDERR_FILENO)
+			close(outputPipe[i]);
+	}
+	return true;
+}
+
+/**
+ * @brief Prepares the child and runs the CGI script.
  */
 bool CGI::startChild(const Request& request, const LocationConfig& lc, const std::string& scriptPath, int inputPipe[2], int outputPipe[2])
 {
@@ -233,19 +250,10 @@ bool CGI::startChild(const Request& request, const LocationConfig& lc, const std
 	// script contains only the filename after splitting the directory.
 	char* args[] = {&interpreter[0], &script[0], NULL};
 
-	if (dup2(inputPipe[0], STDIN_FILENO) == -1
-		|| dup2(outputPipe[1], STDOUT_FILENO) == -1)
+	if (!setupChildPipes(inputPipe, outputPipe))
 	{
 		Logger::systemError(Logger::ERROR, "CGI dup2 failed", errno);
 		std::exit(126);
-	}
-	// The original pipe ends are no longer needed after dup2().
-	for (size_t i = 0; i < 2; ++i)
-	{
-		if (inputPipe[i] > STDERR_FILENO)
-			close(inputPipe[i]);
-		if (outputPipe[i] > STDERR_FILENO)
-			close(outputPipe[i]);
 	}
 	if (chdir(directory.c_str()) == -1)
 	{
