@@ -156,33 +156,15 @@ void	CGI::resetSignals()
 }
 
 /**
- * @brief Prepares the environment and pipes, closes unused descriptors, and runs the script.
+ * @brief Builds the environment variables for the CGI script.
  */
-bool CGI::startChild(const Request& request, const LocationConfig& lc, const std::string& scriptPath, int inputPipe[2], int outputPipe[2])
+static void buildCgiEnvironment(const Request& request, const std::string& script,
+	std::vector<std::string>& environment)
 {
-	// Check paths before chdir, while scriptPath still refers to the server directory.
-	struct stat info;
-	if (stat(scriptPath.c_str(), &info) == -1 || !S_ISREG(info.st_mode)
-		|| access(scriptPath.c_str(), R_OK) == -1)
-	{
-		Logger::error("CGI script is not a readable file: " + scriptPath);
-		std::exit(127);
-	}
-	std::string interpreter = lc.cgi_path;
-	std::string directory = ".";
-	std::string script = scriptPath;
-	size_t slash = scriptPath.find_last_of('/');
-	if (slash != std::string::npos)
-	{
-		directory = scriptPath.substr(0, slash + 1);
-		script = scriptPath.substr(slash + 1);
-	}
-
 	std::string scriptName = request.path;
 	if (!scriptName.empty() && scriptName[scriptName.size() - 1] == '/')
 		scriptName += script;
 
-	std::vector<std::string> environment;
 	environment.push_back("GATEWAY_INTERFACE=CGI/1.1");
 	environment.push_back("SERVER_SOFTWARE=webserv");
 	environment.push_back("SERVER_PROTOCOL=" + request.version);
@@ -216,6 +198,33 @@ bool CGI::startChild(const Request& request, const LocationConfig& lc, const std
 		}
 		environment.push_back("HTTP_" + name + "=" + it->second);
 	}
+}
+
+/**
+ * @brief Prepares the environment and pipes, closes unused descriptors, and runs the script.
+ */
+bool CGI::startChild(const Request& request, const LocationConfig& lc, const std::string& scriptPath, int inputPipe[2], int outputPipe[2])
+{
+	// Check paths before chdir, while scriptPath still refers to the server directory.
+	struct stat info;
+	if (stat(scriptPath.c_str(), &info) == -1 || !S_ISREG(info.st_mode)
+		|| access(scriptPath.c_str(), R_OK) == -1)
+	{
+		Logger::error("CGI script is not a readable file: " + scriptPath);
+		std::exit(127);
+	}
+	std::string interpreter = lc.cgi_path;
+	std::string directory = ".";
+	std::string script = scriptPath;
+	size_t slash = scriptPath.find_last_of('/');
+	if (slash != std::string::npos)
+	{
+		directory = scriptPath.substr(0, slash + 1);
+		script = scriptPath.substr(slash + 1);
+	}
+
+	std::vector<std::string> environment;
+	buildCgiEnvironment(request, script, environment);
 
 	std::vector<char*> env;
 	for (size_t i = 0; i < environment.size(); ++i)
