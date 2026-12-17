@@ -15,10 +15,6 @@ namespace UriUtils
 	bool	validateDecodedPath(const std::string& path);
 	bool	normalizePath(const std::string& input, std::string& output);
 	std::string	percentEncoding(const std::string& path);
-
-	// Encode a URL path while preserving directory separators.
-	std::string percentEncodePath(const std::string& path);
-
 	//helpers
 	int hexValue(char c);
 }
