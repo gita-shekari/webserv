@@ -39,6 +39,19 @@ sys.stdout.buffer.write(sys.stdin.buffer.read())
         'status.py': "print('Status: 201 Created\\nContent-Type: text/plain\\nSet-Cookie: a=1\\nSet-Cookie: b=2\\nContent-Length: 999\\n\\ncreated', end='')\n",
         'redirect.py': "print('Location: /echo.py\\n\\n', end='')\n",
         'bad.py': "print('not CGI headers')\n",
+        'fds.py': """import errno, os
+for entry in os.listdir('/dev/fd'):
+    if not entry.isdigit() or int(entry) <= 2:
+        continue
+    try:
+        os.fstat(int(entry))
+    except OSError as error:
+        if error.errno != errno.EBADF:
+            raise
+    else:
+        raise RuntimeError('inherited server descriptor: ' + entry)
+print('Content-Type: text/plain\\n\\nisolated', end='')
+""",
         'crash.py': "raise RuntimeError('deliberate test failure')\n",
         'early.py': "import os\nos.close(0)\nprint('Content-Type: text/plain\\n\\nearly', end='')\n",
         'hang.py': "import os, time\nopen('child.pid', 'w').write(str(os.getpid()))\ntime.sleep(30)\n",
@@ -148,8 +161,13 @@ sys.stdout.buffer.write(sys.stdin.buffer.read())
                 started = time.monotonic()
                 hanging = pool.submit(request, port, '/hang.py')
                 eof_hanging = pool.submit(request, port, '/eofhang.py')
-                time.sleep(0.2)
+                for _ in range(100):
+                    if (work / 'child.pid').exists():
+                        break
+                    time.sleep(0.02)
+                assert (work / 'child.pid').exists(), 'first CGI did not start'
                 quick = time.monotonic()
+                assert request(port, '/fds.py')[:2] == (200, b'isolated')
                 assert request(port, '/index.html')[:2] == (200, b'static works')
                 assert request(port, '/echo.py')[:2] == (200, b'GET \n')
                 assert time.monotonic() - quick < 3
@@ -164,7 +182,7 @@ sys.stdout.buffer.write(sys.stdin.buffer.read())
                 pass
             else:
                 raise AssertionError('timed-out child was not reaped')
-            print('PASS: five-second timeout, stdout EOF before exit, concurrent requests, child reaping')
+            print('PASS: five-second timeout, stdout EOF before exit, concurrent requests, descriptor isolation, child reaping')
 
             # A reset unambiguously disconnects the client; FIN also permits half-close.
             (work / 'child.pid').unlink()

@@ -38,14 +38,6 @@ void	Server::processClientRequest(pollfd& pfd, Client& client)
 	}
 	if (client.getState() == REQ_READY)
 	{
-		std::vector<int> inheritedFds;
-		for (std::map<int, size_t>::const_iterator it = _listeners.begin(); it != _listeners.end(); ++it)
-			inheritedFds.push_back(it->first);
-		for (std::map<int, Client>::const_iterator it = _clients.begin(); it != _clients.end(); ++it)
-			inheritedFds.push_back(it->first);
-		for (std::map<int, int>::const_iterator it = _pipeFds.begin(); it != _pipeFds.end(); ++it)
-			inheritedFds.push_back(it->first);
-		client.getCGI().setInheritedFds(inheritedFds);
 		client.routing(_config[client.getServerIndex()]);
 	}
 	if (client.getState() == CGI_RUNNING)

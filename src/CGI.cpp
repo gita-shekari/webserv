@@ -1,9 +1,10 @@
 #include "CGI.hpp"
+#include "Utils.hpp"
 #include <cerrno>
 #include <cstdlib>
-#include <fcntl.h>
 #include <sys/stat.h>
 #include <csignal>
+#include <vector>
 
 
 /**
@@ -130,20 +131,11 @@ void CGI::setExitStatus(int status)
 }
 
 /**
- * @brief Stores the server descriptors that the child must close.
- */
-void CGI::setInheritedFds(const std::vector<int>& fds)
-{
-	_inheritedFds = fds;
-}
-
-/**
  * @brief Clears CGI state after the server cleans up its resources.
  */
 void CGI::reset()
 {
 	// The server closes pipes and reaps the child before resetting this state.
-	_inheritedFds.clear();
 	_exitStatus = -1;
 	_pid = -1;
 	_inputFd = -1;
@@ -238,12 +230,7 @@ bool CGI::startChild(const Request& request, const LocationConfig& lc, const std
 		Logger::systemError(Logger::ERROR, "CGI dup2 failed", errno);
 		std::exit(126);
 	}
-	// These are the server's descriptors as they were immediately before fork.
-	for (size_t i = 0; i < _inheritedFds.size(); ++i)
-	{
-		if (_inheritedFds[i] > STDERR_FILENO)
-			close(_inheritedFds[i]);
-	}
+	// The original pipe ends are no longer needed after dup2().
 	for (size_t i = 0; i < 2; ++i)
 	{
 		if (inputPipe[i] > STDERR_FILENO)
@@ -297,10 +284,11 @@ bool CGI::start(const Request& request, const LocationConfig& lc, const std::str
 		return false;
 	}
 
-	// Only the parent's pipe ends are non-blocking; the script uses normal I/O.
-	// I will add a util function here to set non block and fd close exec
-	if (fcntl(inputPipe[1], F_SETFL, O_NONBLOCK) == -1
-		|| fcntl(outputPipe[0], F_SETFL, O_NONBLOCK) == -1)
+	// Later CGI children must not keep the parent's ends of these pipes open.
+	if (!Utils::setNonBlocking(inputPipe[1])
+		|| !Utils::setNonBlocking(outputPipe[0])
+		|| !Utils::setCloseExec(inputPipe[1])
+		|| !Utils::setCloseExec(outputPipe[0]))
 	{
 		close(inputPipe[0]);
 		close(inputPipe[1]);

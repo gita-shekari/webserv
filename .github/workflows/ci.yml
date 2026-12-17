@@ -44,3 +44,6 @@ jobs:
 
       - name: Run component tests
         run: make test-component CXX=${{ matrix.compiler }}
+
+      - name: Run CGI HTTP integration tests
+        run: make test-cgi-http CXX=${{ matrix.compiler }}

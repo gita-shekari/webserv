@@ -1,5 +1,6 @@
 // Run from the repository root, or use: sh test_files/test_cgi/run.sh
 #include "CGI.hpp"
+#include "Utils.hpp"
 #include <cassert>
 #include <cerrno>
 #include <csignal>
@@ -116,10 +117,8 @@ int main(int argc, char** argv)
 	lc.cgi_path = argv[1];
 	int inheritedPipe[2];
 	assert(pipe(inheritedPipe) == 0);
-	std::vector<int> inheritedFds;
-	inheritedFds.push_back(inheritedPipe[0]);
-	inheritedFds.push_back(inheritedPipe[1]);
-	cgi.setInheritedFds(inheritedFds);
+	assert(Utils::setCloseExec(inheritedPipe[0]));
+	assert(Utils::setCloseExec(inheritedPipe[1]));
 	request.query = std::to_string(inheritedPipe[0]) + "," + std::to_string(inheritedPipe[1]);
 	assert(cgi.start(request, lc, "test_files/test_cgi/fixtures/isolation.py"));
 	assert(finish(cgi, "") == 0);

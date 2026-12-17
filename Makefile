@@ -129,7 +129,7 @@ re: fclean
 
 # HTTP integration tests open local sockets.
 test-cgi:
-	sh $(TEST_DIR)/test_cgi/run.sh
+	CXX="$(CXX)" sh $(TEST_DIR)/test_cgi/run.sh
 
 test-cgi-http: $(NAME)
 	python3 $(TEST_DIR)/test_cgi/test_http.py

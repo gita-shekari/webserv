@@ -45,6 +45,21 @@ bool	Utils::setNonBlocking(int fd)
 	return true;
 }
 
+/**
+ * @brief Closes the descriptor automatically on a successful exec.
+ */
+bool	Utils::setCloseExec(int fd)
+{
+	int flags = fcntl(fd, F_GETFD);
+	if (flags == -1 || fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == -1)
+	{
+		const int saveErr = errno;
+		Logger::systemError(Logger::FATAL, "fcntl F_SETFD FD_CLOEXEC failed", saveErr);
+		return false;
+	}
+	return true;
+}
+
 // TODO: make sure to check on 127.00.000
 bool	Utils::parseIPv4(const std::string& text, struct in_addr& address)
 {
