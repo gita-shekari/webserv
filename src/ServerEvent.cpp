@@ -88,8 +88,15 @@ void Server::handleClientEvent(pollfd& pfd, short& revents, Client& client)
 		return ;
 	}
 
-	if (!client.getPeerReadClosed() 
-		&& revents & (POLLIN | POLLHUP))
+	if ((revents & POLLHUP) && !(revents & (POLLIN | POLLOUT)))
+	{
+		Logger::debug("client socket reported POLLHUP: fd="
+			+ std::to_string(client.getFd()) + " action=close_client");
+		markForClose(client.getFd());
+		return;
+	}
+
+	if (!client.getPeerReadClosed() && (revents & POLLIN))
 	{
 		receiveClientData(client); // receiving data and deal with EOF
 		if (client.getIsMarkedForClose())
@@ -100,8 +107,7 @@ void Server::handleClientEvent(pollfd& pfd, short& revents, Client& client)
 
 	// means during waiting for processing finished request and client close its sending to Server. Then we deregister POLLIN and no longer listening to this return event. 
 
-	if (client.getState() == SENDING_RESPONSE 
-		&& (revents & (POLLOUT | POLLHUP)))
+	if (client.getState() == SENDING_RESPONSE && (revents & POLLOUT))
 	{
 		if (!sendClientData(client))
 			return ; // continue the loop

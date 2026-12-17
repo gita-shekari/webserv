@@ -60,7 +60,6 @@ bool	Utils::setCloseExec(int fd)
 	return true;
 }
 
-// TODO: make sure to check on 127.00.000
 bool	Utils::parseIPv4(const std::string& text, struct in_addr& address)
 {
 	size_t i = 0;
@@ -68,7 +67,7 @@ bool	Utils::parseIPv4(const std::string& text, struct in_addr& address)
 
 	for (size_t section = 0; section < 4; ++section)
 	{
-		if (i > text.size())
+		if (i >= text.size())
 			return false;
 		if (text[i] == '0'
 			&& i + 1 < text.size()

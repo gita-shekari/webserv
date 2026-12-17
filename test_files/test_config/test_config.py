@@ -134,7 +134,9 @@ def check_examples(work):
         status, _, body = request(port, headers["location"])
         assert status == 200 and body == b"x" * 2048
         status, headers, _ = request(port, "/upload/config-test.txt", "DELETE")
-        assert status == 405 and set(headers["allow"].split()) == {"GET", "POST"}
+        assert status == 405 and headers["allow"] == "GET, POST"
+        status, headers, body = request(port, "/upload/config-test.txt", "PUT")
+        assert status == 501 and "allow" not in headers and b"Not Implemented" in body
         status, _, body = request(second_port, "/")
         assert status == 200 and body == (work / "www/files/sayHello.html").read_bytes()
 
