@@ -98,11 +98,9 @@ void	Server::closeClient(int clientFd)
 	if (it == _clients.end())
 		return ;
 
-	std::cout << "closeClient() called: fd=" << clientFd << std::endl;
-
-	//cleanupCgi(clientFd);
 	cleanupCGI(it->second);
 	removePollFd(clientFd);
+	Logger::debug("closing client socket: fd=" + std::to_string(clientFd));
 	close(clientFd);
 	_clients.erase(it);
 }

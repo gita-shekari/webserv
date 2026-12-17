@@ -24,7 +24,8 @@ int	Server::start()
 	}
 	catch (const std::exception& e)
 	{
-		Logger::error(e.what());
+		if (e.what()[0] != '\0')
+			Logger::error(e.what());
 		shutdown();
 		return 1;
 	}
@@ -141,7 +142,7 @@ void	Server::checkTimeouts(void)
 				now - it->second.getLastActivity());
 		if (idleTime.count() >= CLIENT_TIMEOUT_SEC)
 		{
-			Logger::info(
+			Logger::debug(
 				"Client timeout: fd=" + std::to_string(it->first)
 				+ " action=close_client"
 			);

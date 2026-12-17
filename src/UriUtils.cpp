@@ -193,3 +193,4 @@ std::string	UriUtils::percentEncoding(const std::string& path)
 	}
 	return ret;
 }
+

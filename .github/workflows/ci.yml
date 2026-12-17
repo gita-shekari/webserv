@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      
+
       - name: Build webserv
         run: make CXX=${{ matrix.compiler }}
 
@@ -38,9 +38,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      
+
       - name: Run all unit tests
         run: make test-unit CXX=${{ matrix.compiler }}
 
       - name: Run component tests
         run: make test-component CXX=${{ matrix.compiler }}
+
+      - name: Run CGI HTTP integration tests
+        run: make test-cgi-http CXX=${{ matrix.compiler }}
+
+      - name: Check configuration validation and behavior
+        run: make test-config CXX=${{ matrix.compiler }}

@@ -15,7 +15,6 @@ Client::Client(int fd, size_t serverIndex)
 
 Client::~Client(void)
 {
-	std::cout << "fd " << _fd << " is destroyed" << std::endl;
 }
 
 int		Client::getFd(void) const
@@ -66,10 +65,6 @@ CGI& Client::getCGI()
 	return _cgi;
 }
 
-//const CGI& Client::getCGI() const
-//{
-//	return _cgi;
-//}
 void Client::setState(ClientState st)
 {
 	_state = st;
@@ -220,6 +215,9 @@ const std::string& Client::getRequestBody() const
 	return _request.body;
 }
 
+/**
+ * @brief Parses CGI headers and body, then prepares the HTTP response.
+ */
 void Client::finishCGI(const ServerConfig& serverConfig)
 {
 	// CGI headers may use CRLF or LF. A missing/oversized header block is a bad gateway response.

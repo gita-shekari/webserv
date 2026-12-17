@@ -32,20 +32,7 @@ std::string	Utils::trim(const std::string& str)
 
 bool	Utils::setNonBlocking(int fd)
 {
-	int flags = fcntl(fd, F_GETFL, 0);
-
-	if (flags == -1)
-	{
-		const int	saveErr = errno;
-		Logger::systemError(
-			Logger::FATAL,
-			"fcntl F_GETFL failed",
-			saveErr
-		);
-		return false;
-	}
-
-	if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1)
+	if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1)
 	{
 		const int	saveErr = errno;
 		Logger::systemError(
@@ -58,17 +45,16 @@ bool	Utils::setNonBlocking(int fd)
 	return true;
 }
 
+/**
+ * @brief Closes the descriptor automatically on a successful exec.
+ */
 bool	Utils::setCloseExec(int fd)
 {
 	int flags = fcntl(fd, F_GETFD);
 	if (flags == -1 || fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == -1)
 	{
-		const int	saveErr = errno;
-		Logger::systemError(
-			Logger::FATAL,
-			"fcntl F_SETFD FD_CLOEXEC failed",
-			saveErr
-		);
+		const int saveErr = errno;
+		Logger::systemError(Logger::FATAL, "fcntl F_SETFD FD_CLOEXEC failed", saveErr);
 		return false;
 	}
 	return true;

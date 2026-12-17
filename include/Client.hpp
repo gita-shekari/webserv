@@ -106,7 +106,7 @@ class Client
 
 	private:
 		int				_fd = -1;
-		bool			_cgiPipesRegistered;
+		bool			_cgiPipesRegistered = false;
 		size_t			_serverIndex;
 		size_t			_locationIndex = static_cast<size_t>(-1);
 		bool			_isMarkedForClose = false;

@@ -662,6 +662,70 @@ static void testUploadMissingStore(TestRunner& tests, const std::string& source)
     tests.checkTrue("missing upload store: no files elsewhere", directoryEntries(fixture.root + "/uploads").empty());
 }
 
+static ObservedResponse namedUpload(const ServerConfig& config,
+    const std::string& encodedName, const std::string& bytes)
+{
+    std::string raw = request("POST", "/", bytes);
+    raw.insert(raw.find("\r\n\r\n"), "\r\nX-Filename: " + encodedName);
+    return executeRequest(config, raw);
+}
+
+static void testNamedUploads(TestRunner& tests, const std::string& source)
+{
+    TemporaryFixture fixture;
+    fixture.prepare(source);
+    ServerConfig config = uploadConfig(fixture);
+    config.locations[0].root = fixture.root + "/uploads";
+    config.locations[0].autoindex = true;
+    const std::string bytes("a\0b\r\n", 5);
+    const char* expected[] = {"report.pdf", "report_1.pdf", "report_2.pdf"};
+    for (size_t i = 0; i < 3; ++i)
+    {
+        const ObservedResponse response = namedUpload(config, "report.pdf", bytes);
+        tests.checkEqual("named upload: status", 201, response.status);
+        tests.checkEqual("named upload: increasing suffix", std::string("/") + expected[i], header(response, "location"));
+        tests.checkEqual("named upload: exact bytes", bytes, readFile(fixture.root + "/uploads/" + expected[i]));
+    }
+    fixture.file("/uploads/report_3.pdf", "keep me");
+    tests.checkEqual("named upload: skip occupied suffix", std::string("/report_4.pdf"),
+        header(namedUpload(config, "report.pdf", "new"), "location"));
+    tests.checkEqual("named upload: original not overwritten", bytes, readFile(fixture.root + "/uploads/report.pdf"));
+    tests.checkEqual("named upload: numbered file not overwritten", std::string("keep me"), readFile(fixture.root + "/uploads/report_3.pdf"));
+
+    const char* plainNames[] = {"notes", ".env"};
+    for (size_t i = 0; i < 2; ++i)
+    {
+        namedUpload(config, plainNames[i], "first");
+        tests.checkEqual("named upload: suffix without extension", std::string("/") + plainNames[i] + "_1",
+            header(namedUpload(config, plainNames[i], "second"), "location"));
+    }
+    fixture.directory("/uploads/folder.txt");
+    tests.checkEqual("named upload: directory collision", std::string("/folder_1.txt"),
+        header(namedUpload(config, "folder.txt", "new"), "location"));
+    if (symlink((fixture.root + "/listing/alpha.txt").c_str(), (fixture.root + "/uploads/link.txt").c_str()) != 0)
+        throw std::runtime_error("Cannot create collision symlink");
+    tests.checkEqual("named upload: symlink collision", std::string("/link_1.txt"),
+        header(namedUpload(config, "link.txt", "new"), "location"));
+    tests.checkEqual("named upload: symlink target unchanged", readFile(source + "/listing/alpha.txt"),
+        readFile(fixture.root + "/listing/alpha.txt"));
+
+    const ObservedResponse special = namedUpload(config, "my%20%3Cfile%3E%26%23%25.txt", bytes);
+    tests.checkEqual("named upload: encoded Location", std::string("/my%20%3Cfile%3E%26%23%25.txt"), header(special, "location"));
+    tests.checkEqual("named upload: original special filename", bytes, readFile(fixture.root + "/uploads/my <file>&#%.txt"));
+    tests.checkEqual("named upload: download encoded Location", bytes,
+        executeRequest(config, getRequest(header(special, "location"))).body);
+    const ObservedResponse listing = executeRequest(config, getRequest("/"));
+    tests.checkTrue("named upload: listing escapes original name", listing.body.find("my &lt;file&gt;&amp;#%.txt") != std::string::npos);
+    tests.checkTrue("named upload: listing link matches Location", listing.body.find("href=\"" + header(special, "location") + "\"") != std::string::npos);
+
+    const size_t count = directoryEntries(fixture.root + "/uploads").size();
+    const char* invalid[] = {"", ".", "..", "../escape.txt", "%2Fescape.txt", "a\\b", "a%5Cb", "a%00b", "a%0Db", "%", "%GG"};
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i)
+        tests.checkEqual("named upload: reject invalid filename", 400, namedUpload(config, invalid[i], bytes).status);
+    tests.checkEqual("named upload: reject overlong filename", 400, namedUpload(config, std::string(256, 'a'), bytes).status);
+    tests.checkEqual("named upload: invalid names create no files", count, directoryEntries(fixture.root + "/uploads").size());
+}
+
 typedef void (*TestCase)(TestRunner&, const std::string&);
 
 static void runCase(TestRunner& tests, const std::string& name,
@@ -704,6 +768,7 @@ int main()
         runCase(tests, "testDeleteMissingFile", testDeleteMissingFile, root);
         runCase(tests, "testDeleteDirectory", testDeleteDirectory, root);
         runCase(tests, "testPostDirectoryRedirect", testPostDirectoryRedirect, root);
+        runCase(tests, "testNamedUploads", testNamedUploads, root);
         runCase(tests, "testUpload", testUpload, root);
         runCase(tests, "testBinaryUpload", testBinaryUpload, root);
         runCase(tests, "testUploadMissingTarget", testUploadMissingTarget, root);

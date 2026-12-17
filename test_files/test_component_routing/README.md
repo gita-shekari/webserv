@@ -39,17 +39,18 @@ the created filename. Dedicated round-trip cases configure /upload with root
 and upload_store pointing to the same temporary directory, then GET the returned
 Location and compare the downloaded bytes with the uploaded bytes.
 
-## Known failures
+## Upload filenames
 
-The current production buildListingResponse() concatenates filenames directly.
-Three comparisons intentionally fail until production code is corrected:
+The browser posts raw file bytes with `X-Filename: encodeURIComponent(file.name)`.
+The server preserves that name and tries `_1`, `_2`, etc. before the last extension
+when a name already exists. Requests without X-Filename use `upload.bin` with the
+same collision handling. Filenames must be single components, not paths.
+Exclusive file creation prevents overwriting files, directories, or symlinks.
 
-- Spaces in href values must be percent encoded.
-- HTML-sensitive displayed filenames must be escaped.
-- HTML-sensitive filenames in href values must be percent encoded.
-
-The suite exits nonzero for these failures; they are not skipped or accepted as
-expected successes. The tests expect uppercase percent-encoding hex digits.
+Named-upload cases check repeated names, occupied suffixes, extensionless names,
+dotfiles, directory and symlink collisions, binary bytes, invalid names, encoded
+Location URLs, and listing links. Listing assertions verify HTML escaping and
+uppercase percent encoding.
 
 Error cases configure real custom error pages so fallback-to-500 behavior does
 not obscure routing status checks. General parser errors, socket I/O, connection
@@ -59,4 +60,4 @@ cleanup, CGI and error-page fallback behavior are outside this suite's coverage.
 
 The workflow runs unit tests and component tests as separate steps for g++ and
 clang++. Matrix fail-fast is disabled so a failure does not cancel the other
-compiler. Known listing failures remain ordinary failures and make CI red.
+compiler. Listing and upload filename checks run as ordinary assertions.
