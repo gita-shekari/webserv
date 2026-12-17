@@ -134,4 +134,7 @@ test-cgi:
 test-cgi-http: $(NAME)
 	python3 $(TEST_DIR)/test_cgi/test_http.py
 
-.PHONY: test-cgi test-cgi-http
+test-config: $(NAME)
+	python3 $(TEST_DIR)/test_config/test_config.py
+
+.PHONY: test-cgi test-cgi-http test-config

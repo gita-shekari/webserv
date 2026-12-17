@@ -15,7 +15,6 @@ Client::Client(int fd, size_t serverIndex)
 
 Client::~Client(void)
 {
-	std::cout << "fd " << _fd << " is destroyed" << std::endl;
 }
 
 int		Client::getFd(void) const

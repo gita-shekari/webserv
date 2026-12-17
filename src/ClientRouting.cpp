@@ -33,24 +33,24 @@ bool Client::isURIAllowed(struct stat* buf, std::string path)
 		if (saveErr == ENOENT || saveErr == ENOTDIR)
 		{
 			_request.httpStatus = PAGE_NOT_FOUND;
-			std::cout << "page not found" << std::endl;
+			Logger::debug("path not found: " + path);
 		}
 		else if (saveErr == EACCES)
 		{
 			_request.httpStatus = FORBIDDEN;
-			std::cout << "access forbidden" << std::endl;
+			Logger::debug("access forbidden: path=" + path);
 		}
 		else
 		{
 			_request.httpStatus = INTERNAL_SERVER_ERR;
-			std::cout << "others internal error" << std::endl;
+			Logger::systemError(Logger::ERROR, "stat failed: path=" + path, saveErr);
 		}
 		return false;
 	}
 	if (!S_ISREG(buf->st_mode) && !S_ISDIR(buf->st_mode))
 	{
 		_request.httpStatus = FORBIDDEN;
-		std::cout << "stat success but not dir or reg" << std::endl;
+		Logger::debug("unsupported file type: path=" + path);
 		return false;
 	}
 	return true;
@@ -208,14 +208,14 @@ void Client::handleDirectoryListing(const ServerConfig& serverConfig, const std:
 
 void Client::handleStatic(const ServerConfig& serverConfig, const std::string& filePath)
 {
-	std::cout << "static file: " << filePath << std::endl;
+	Logger::debug("static file: " + filePath);
 	_response = _builder.buildStaticResponse(filePath, serverConfig);
 	_state = RESPONSE_READY;
 }
 
 void Client::handleRedirect(int code, const std::string& redirURI)
 {
-	std::cout << "redirect " << code << " to " << redirURI << std::endl;
+	Logger::debug("redirect " + std::to_string(code) + " to " + redirURI);
 	_response = _builder.buildRedirectResponse(code, redirURI);
 	_state = RESPONSE_READY;
 }
@@ -432,13 +432,11 @@ void Client::routingPost(const ServerConfig& sc, const LocationConfig& lc, std::
 	{
 		if (RoutingUtils::isCGI(lc, fullPath))
 		{
-			std::cout << "post, is cgi. handleCGI()" << std::endl;
 			return handleCGI(sc, lc, fullPath);
 		}
 	}
 	if (lc.upload_enabled && !lc.upload_store.empty())
 	{
-		std::cout << "post, upload to a store. handleUpload()" << std::endl;
 		return handleUpload(sc, lc);
 	}
 
