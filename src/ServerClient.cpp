@@ -82,6 +82,10 @@ ParseStatus	Server::parseClientRequest(Client& client)
 	}
 	return status;
 }
+/** 1. Recv > 0: receive data and append to _readBuffer
+ *  2. Recv = 0: record EOF
+ *  3. Recv < 0: log the error and mark for closure
+*/
 
 void	Server::receiveClientData(Client& client)
 {
@@ -107,7 +111,7 @@ void	Server::receiveClientData(Client& client)
 	}
 	else
 	{
-		const int saveErr = errno;
+		int saveErr = errno;
 		Logger::systemError(Logger::ERROR, "recv failed", saveErr);
 		markForClose(fd);
 		return ;
@@ -131,6 +135,11 @@ bool Server::sendClientData(Client& client)
 		if (static_cast<size_t>(client.getWriteOffSet()) == buffer.size())
 			return true;
 		return false;
+	}
+	if (bytesSent == 0)
+	{
+		Logger::error("send returned zero unexpectedly");
+		markForClose(fd);
 	}
 	if (bytesSent == -1)
 	{
