@@ -172,10 +172,23 @@ bool needToClose(const std::string& value)
 	return false;
 }
 
+bool Client::shouldCloseAfterResponse() const
+{
+	std::map<std::string, std::string>::const_iterator it = _request.headers.find("connection");
+	if (_closeAfterResponse
+		|| (it != _request.headers.end() && needToClose(it->second)))
+		return true;
+	if (_peerReadClosed 
+		&& _parser.getConsumedBytes() == _readBuffer.size())
+		return true;
+	else
+		return false;
+}
+
 void Client::prepareResponseForSending()
 {
 	std::map<std::string, std::string>::const_iterator it = _request.headers.find("connection");
-	if ((it != _request.headers.end() && needToClose(it->second)) || _closeAfterResponse || _peerReadClosed)
+	if (shouldCloseAfterResponse())
 		_response.headers["connection"] = "close";
 	else
 		_response.headers["connection"] = "keep-alive";
@@ -194,9 +207,7 @@ void	Client::updateLastActivity(void)
 
 bool	Client::resetClient()
 {
-	std::map<std::string, std::string>::const_iterator it = _request.headers.find("connection");
-	if ((it != _request.headers.end() && needToClose(it->second)) 
-		|| _peerReadClosed || _closeAfterResponse)
+	if (shouldCloseAfterResponse())
 		return false;
 
 	_readBuffer.erase(0, _parser.getConsumedBytes());

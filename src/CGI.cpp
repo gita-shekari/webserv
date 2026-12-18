@@ -252,8 +252,12 @@ bool CGI::startChild(const Request& request, const LocationConfig& lc, const std
 
 	if (!setupChildPipes(inputPipe, outputPipe))
 	{
-		// TODO: not close input and output pipes? 
-		Logger::systemError(Logger::ERROR, "CGI dup2 failed", errno);
+		const int savedErrno = errno;
+		close(inputPipe[0]);
+		close(inputPipe[1]);
+		close(outputPipe[0]);
+		close(outputPipe[1]);
+		Logger::systemError(Logger::ERROR, "CGI dup2 failed", savedErrno);
 		std::exit(126);
 	}
 	if (chdir(directory.c_str()) == -1)
@@ -303,7 +307,6 @@ bool CGI::start(const Request& request, const LocationConfig& lc, const std::str
 	}
 
 	// Later CGI children must not keep the parent's ends of these pipes open.
-	// TODO: why only set there as non blocking and closeexec? I know it would be closed after fork, but in the child process, when are they being closed?
 	if (!Utils::setNonBlocking(inputPipe[1])
 		|| !Utils::setNonBlocking(outputPipe[0])
 		|| !Utils::setCloseExec(inputPipe[1])

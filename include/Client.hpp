@@ -123,4 +123,6 @@ class Client
 		ResponseBuilder	_builder;
 		ClientState		_state = READ_REQ; // New connections start by parsing a request.
 		std::chrono::steady_clock::time_point	_lastActivity;
+
+		bool shouldCloseAfterResponse() const;
 };
